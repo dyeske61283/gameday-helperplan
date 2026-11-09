@@ -152,9 +152,9 @@ describe("plan entity operations", () => {
     expectDomainError(() => deleteMember(plan, "eligible"), "REFERENCE_CONFLICT", "assigned to");
     expectDomainError(() => deleteLocation(plan, "location-1"), "REFERENCE_CONFLICT", "gameday gameday-1");
     expectDomainError(() => deleteRole(plan, "timekeeper"), "REFERENCE_CONFLICT", "used by");
-    expectDomainError(() => deleteMatch(plan, "match-1"), "REFERENCE_CONFLICT", "gameday gameday-1");
-    expectDomainError(() => deleteGameday(plan, "gameday-1"), "REFERENCE_CONFLICT", "contains");
-    expectDomainError(() => deleteDuty(plan, "match", "match-1", "match-slot-assigned"), "REFERENCE_CONFLICT", "assigned");
+    expectDomainError(() => deleteMatch(plan, "match-1"), "REFERENCE_CONFLICT", "unlink the match from its gameday first");
+    expectDomainError(() => deleteGameday(plan, "gameday-1"), "REFERENCE_CONFLICT", "gamedays edit gameday-1 --match-ids \"\"");
+    expectDomainError(() => deleteDuty(plan, "match", "match-1", "match-slot-assigned"), "REFERENCE_CONFLICT", "assigned; unassign it first");
   });
 
   it("allows deletion after references and occupancy are resolved", () => {

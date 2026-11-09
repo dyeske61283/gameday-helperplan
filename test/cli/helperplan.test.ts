@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
-import { copyFile, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -165,6 +165,59 @@ describe("helperplan CLI", () => {
     expect(deleted.status).toBe(0);
     expect(parseJson<{ result: { id: string } }>(deleted.stdout).result.id).toBe(team.id);
     expect(await readFile(file, "utf8")).not.toContain(team.id);
+  });
+
+  it("unwinds completed duties and linked schedules without leaving a deletion dead end", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+
+    async function json(args: string[]) {
+      const result = await run([...args, "--file", file, "--json"]);
+      expect(result.status, result.stderr).toBe(0);
+      return parseJson<{ command: string; result: any }>(result.stdout).result;
+    }
+
+    const completed = await json(["complete-assignments", "--now", "2026-10-26T12:00:00.000Z"]);
+    expect(completed.completedCount).toBe(2);
+    await json(["unassign", "--match", "match-1", "--duty", "match-slot-assigned"]);
+    await json(["unassign", "--gameday", "gameday-1", "--duty", "gameday-slot-1"]);
+
+    const blocked = await run(["matches", "delete", "match-1", "--file", file, "--yes", "--json"]);
+    expect(blocked.status).toBe(1);
+    expect(parseJson<{ error: { message: string } }>(blocked.stderr).error.message).toContain("unlink the match from its gameday first");
+
+    await json(["gamedays", "edit", "gameday-1", "--match-ids", ""]);
+    await json(["matches", "delete", "match-1", "--yes"]);
+    await json(["gamedays", "delete", "gameday-1", "--yes"]);
+    await json(["members", "delete", "eligible", "--yes"]);
+    await json(["teams", "delete", "team-1", "--yes"]);
+    await json(["config", "roles", "delete", "timekeeper", "--yes"]);
+    await json(["skills", "delete", "esb", "--yes"]);
+
+    const validated = await json(["validate"]);
+    expect(validated.valid).toBe(true);
+  });
+
+  it("validates legacy plans without writing and keeps invalid-plan errors one line", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+    const before = await readFile(file, "utf8");
+
+    const validated = await run(["validate", "--file", file, "--json"]);
+    expect(validated.status, validated.stderr).toBe(0);
+    expect(parseJson<{ result: { schemaVersion: number } }>(validated.stdout).result.schemaVersion).toBe(2);
+    expect(await readFile(file, "utf8")).toBe(before);
+    expect(JSON.parse(before).schemaVersion).toBe(1);
+
+    const invalidFile = join(directory, "invalid.json");
+    const invalidPlan = JSON.parse(before);
+    invalidPlan.schemaVersion = 2;
+    await writeFile(invalidFile, JSON.stringify(invalidPlan));
+    const invalid = await run(["plan", "show", "--file", invalidFile, "--json"]);
+    expect(invalid.status).toBe(1);
+    const error = parseJson<{ error: { code: string; message: string } }>(invalid.stderr).error;
+    expect(error.code).toBe("INVALID_PLAN");
+    expect(error.message).not.toContain("\n");
   });
 
   it("loads and saves remote encrypted plans with expected-revision CAS and no retry", async () => {
