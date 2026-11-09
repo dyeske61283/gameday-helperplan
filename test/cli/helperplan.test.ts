@@ -64,7 +64,8 @@ describe("helperplan CLI", () => {
       return parseJson<{ command: string; result: any }>(result.stdout);
     }
 
-    await json(["plan", "edit", "--season", "2026/2027"]);
+    const edited = await json(["plan", "edit", "--season", "2026/2027"]);
+    expect(edited.result.rev).toBe(2);
     const skill = (await json(["skills", "add", "--name", "Referee license"])).result;
     const role = (await json(["config", "roles", "add", "--name", "Referee", "--scope", "match", "--required-skill", skill.id])).result;
     const team = (await json(["teams", "add", "--name", "Men 1"])).result;
@@ -94,6 +95,9 @@ describe("helperplan CLI", () => {
     expect(duties.map((duty: { assignmentStatus: string }) => duty.assignmentStatus)).toEqual(["COMPLETED", "COMPLETED"]);
     const gamedayDuties = (await json(["gamedays", "duties", "list", gameday.id])).result;
     expect(gamedayDuties[0].assignmentStatus).toBe("COMPLETED");
+
+    const reopened = (await json(["unassign", "--match", match.id, "--duty", matchDuty.id])).result;
+    expect(reopened.assignmentStatus).toBe("OPEN");
 
     const shown = (await json(["plan", "show"])).result;
     expect(shown.season).toBe("2026/2027");
@@ -129,6 +133,15 @@ describe("helperplan CLI", () => {
     const badNow = await run(["teams", "list", "--file", file, "--now", "yesterday"]);
     expect(badNow.status).toBe(1);
     expect(badNow.stderr).toContain("INVALID_OPTION");
+
+    const badDate = await run(["matches", "add", "--time", "2026-02-30T18:00:00.000Z", "--home-team", "team-1", "--away-team", "Guests", "--file", file, "--json"]);
+    expect(badDate.status).toBe(1);
+    expect(parseJson<{ error: { code: string; message: string } }>(badDate.stderr).error).toMatchObject({ code: "VALIDATION" });
+    expect(parseJson<{ error: { message: string } }>(badDate.stderr).error.message).toContain("valid ISO date-time");
+
+    const extra = await run(["teams", "show", "team-1", "junk", "--file", file, "--json"]);
+    expect(extra.status).toBe(1);
+    expect(parseJson<{ error: { code: string } }>(extra.stderr).error.code).toBe("USAGE");
   });
 
   it("requires --yes for non-interactive deletes and never persists rejected deletions", async () => {

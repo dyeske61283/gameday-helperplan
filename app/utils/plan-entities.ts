@@ -11,6 +11,7 @@ import type {
   Slot,
   Team,
 } from "./plan-types.ts";
+import { isIsoDate, isIsoDateTime } from "./plan-types.ts";
 
 export type PlanDomainErrorCode = "NOT_FOUND" | "REFERENCE_CONFLICT" | "VALIDATION" | "INVALID_STATE";
 export type IdFactory = (prefix: string) => string;
@@ -96,16 +97,20 @@ function normalizeTime(value: string | null | undefined, label: string): string 
 
 function validateDate(value: string): string {
   const date = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00Z`).getTime()))
-    fail("VALIDATION", `date must use YYYY-MM-DD: ${value}`);
+  if (!isIsoDate(date))
+    fail("VALIDATION", `date must be a valid ISO date (YYYY-MM-DD): ${value}`);
   return date;
 }
 
 function validateDateTime(value: string | Date): Date {
-  const time = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(time.getTime()))
-    fail("VALIDATION", `time must be an ISO date-time: ${String(value)}`);
-  return time;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime()))
+      fail("VALIDATION", "time must be a valid date-time");
+    return value;
+  }
+  if (!isIsoDateTime(value))
+    fail("VALIDATION", `time must be a valid ISO date-time: ${value}`);
+  return new Date(value);
 }
 
 function touch(plan: SeasonPlan, now: Date): void {
@@ -555,7 +560,7 @@ export function deleteGameday(plan: SeasonPlan, gamedayId: string, now = new Dat
       references.push({ type: "duty", id: `${gamedayId}/${slot.id}`, field: slot.assignmentStatus });
   }
   if (references.length)
-    fail("REFERENCE_CONFLICT", `Cannot delete gameday ${gamedayId}: contains ${blockers(references)}`);
+    fail("REFERENCE_CONFLICT", `Cannot delete gameday ${gamedayId}: contains ${blockers(references)}; unlink matches with: gamedays edit ${gamedayId} --match-ids ""`);
   delete plan.gamedays[gamedayId];
   touch(plan, now);
 }
@@ -632,7 +637,7 @@ export function deleteMatch(plan: SeasonPlan, matchId: string, now = new Date())
       references.push({ type: "duty", id: `${matchId}/${slot.id}`, field: slot.assignmentStatus });
   }
   if (references.length)
-    fail("REFERENCE_CONFLICT", `Cannot delete match ${matchId}: referenced by ${blockers(references)}`);
+    fail("REFERENCE_CONFLICT", `Cannot delete match ${matchId}: referenced by ${blockers(references)}; unlink the match from its gameday first`);
   delete plan.matches[matchId];
   touch(plan, now);
 }
@@ -691,8 +696,10 @@ export function deleteDuty(plan: SeasonPlan, scope: DutyScope, parentId: string,
   if (index === -1)
     fail("NOT_FOUND", `Duty not found: ${dutyId}`);
   const slot = parent.slots[index]!;
-  if (occupiedDuty(slot))
-    fail("REFERENCE_CONFLICT", `Cannot delete duty ${dutyId}: assigned or ${slot.assignmentStatus.toLowerCase()}`);
+  if (occupiedDuty(slot)) {
+    const state = slot.assignmentStatus === "OPEN" ? "occupied" : slot.assignmentStatus.toLowerCase();
+    fail("REFERENCE_CONFLICT", `Cannot delete duty ${dutyId}: ${state}; unassign it first`);
+  }
   parent.slots.splice(index, 1);
   parent.updatedAt = now;
   touch(plan, now);

@@ -113,6 +113,18 @@ reject teams, members, skills, locations, roles, matches, gamedays, and duties
 that are still referenced or occupied. Resolve the reported references first;
 the CLI never detaches or cascades.
 
+To remove a scheduled match or gameday, unlink the match first, then delete it,
+then delete the now-empty gameday:
+
+```bash
+helperplan gamedays edit <gamedayId> --match-ids "" --file plan.json
+helperplan matches delete <matchId> --file plan.json --yes
+helperplan gamedays delete <gamedayId> --file plan.json --yes
+```
+
+Unassign assigned or completed duties before deleting a member, match, gameday,
+or duty.
+
 ### Duties
 
 Duties live under a gameday or a match:
@@ -129,7 +141,8 @@ helperplan matches duties add <matchId> --role <matchRoleId> --file plan.json
 
 The role scope must match the parent: a `gameday` role only accepts gameday
 duties and a `match` role only accepts match duties. Occupied duties cannot be
-edited or deleted; unassign them first.
+edited or deleted. Unassign assigned duties first; unassign also resets a
+completed duty to `OPEN` so it can be edited, deleted, or cleaned up.
 
 ### Plan actions
 
@@ -152,8 +165,9 @@ requirements from `Role.requiredSkillId` are hard constraints. Auto-assignment
 remains match-scoped. Completion is an explicit command, never a side effect of
 `list`, `show`, or `validate`.
 
-`validate` migrates legacy plans and checks referential integrity. It exits
-nonzero with `VALIDATION` when references are broken.
+`validate` accepts legacy plans, reports the migrated schema version, and
+checks referential integrity without writing the file. It exits nonzero with
+`VALIDATION` when references are broken.
 
 ## Output and Exit Codes
 

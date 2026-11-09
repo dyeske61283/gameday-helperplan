@@ -126,8 +126,18 @@ function parsePlan(input: unknown): SeasonPlan {
     return parseSeasonPlan(input);
   }
   catch (error) {
-    throw new CliError("INVALID_PLAN", error instanceof Error ? error.message : String(error));
+    throw new CliError("INVALID_PLAN", formatPlanError(error));
   }
+}
+
+function formatPlanError(error: unknown): string {
+  if (error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)) {
+    const issues = error.issues as Array<{ path?: Array<string | number>; message?: unknown }>;
+    return issues
+      .map(issue => `${issue.path?.join(".") || "plan"}: ${String(issue.message ?? "invalid")}`)
+      .join("; ");
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 export async function savePlanDocument(document: PlanDocument, now: Date): Promise<void> {
@@ -141,7 +151,7 @@ export async function savePlanDocument(document: PlanDocument, now: Date): Promi
     validated = parseSeasonPlan(JSON.parse(serialized));
   }
   catch (error) {
-    throw new CliError("VALIDATION", error instanceof Error ? error.message : String(error));
+    throw new CliError("VALIDATION", formatPlanError(error));
   }
 
   if (document.source.kind === "local") {

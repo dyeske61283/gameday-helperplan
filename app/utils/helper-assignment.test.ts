@@ -255,5 +255,9 @@ describe("assign helpers to slots with restrictions and reducing assignment coun
     expect(slot.assignmentStatus).toBe("ASSIGNED");
     expect(completeClosedAssignments(plan, new Date("2026-10-15T18:01:00"))).toBe(1);
     expect(slot.assignmentStatus).toBe("COMPLETED");
+
+    unassignDuty(plan, { scope: "match", parentId: "m_target", dutyId: slot.id }, new Date("2026-10-16T12:00:00"));
+    expect(slot.assignmentStatus).toBe("OPEN");
+    expect(slot.assignedMemberId).toBeNull();
   });
 });

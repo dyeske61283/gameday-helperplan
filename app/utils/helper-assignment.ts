@@ -115,7 +115,9 @@ export function assignDuty(plan: SeasonPlan, ref: DutyRef, memberId: string, now
 export function unassignDuty(plan: SeasonPlan, ref: DutyRef, now = new Date()): Slot {
   const container = getDutyContainer(plan, ref.scope, ref.parentId);
   const slot = findDuty(container, ref.dutyId);
-  if (slot.assignmentStatus !== "ASSIGNED" || (!slot.assignedMemberId && !slot.customHelperName))
+  if (slot.assignmentStatus !== "ASSIGNED" && slot.assignmentStatus !== "COMPLETED")
+    throw new DutyAssignmentError("INVALID_STATE", "Duty is not assigned");
+  if (!slot.assignedMemberId && !slot.customHelperName)
     throw new DutyAssignmentError("INVALID_STATE", "Duty is not assigned");
 
   slot.assignedMemberId = null;

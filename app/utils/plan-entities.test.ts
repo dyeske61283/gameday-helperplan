@@ -138,6 +138,8 @@ describe("plan entity operations", () => {
     expectDomainError(() => addGameday(plan, { date: "2026-11-01", locationId: "missing" }, now), "NOT_FOUND", "Location not found");
     expectDomainError(() => addRole(plan, { name: "Door", scope: "gameday", requiredSkillId: "missing" }, now), "NOT_FOUND", "Skill not found");
     expectDomainError(() => addDuty(plan, "match", "match-1", { roleId: "volunteer" }, now), "VALIDATION", "configured for gameday");
+    expectDomainError(() => addMatch(plan, { time: "2026-02-30T18:00:00.000Z", homeTeamId: "team-1", awayTeamName: "Guests" }, now), "VALIDATION", "ISO date-time");
+    expectDomainError(() => addGameday(plan, { date: "2026-02-30", locationId: "location-1" }, now), "VALIDATION", "ISO date");
 
     expect(JSON.stringify(plan)).toBe(before);
   });

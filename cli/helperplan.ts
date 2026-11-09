@@ -41,6 +41,7 @@ import {
   updateTeam,
   validatePlanReferences,
 } from "../app/utils/plan-entities.ts";
+import { isIsoDateTime } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
 import { loadPlanDocument, resolvePlanSource, savePlanDocument } from "./plan-source.ts";
 
@@ -179,10 +180,9 @@ function parseNow(args: ParsedArgs): Date {
   const value = option(args, "now");
   if (!value)
     return new Date();
-  const now = new Date(value);
-  if (Number.isNaN(now.getTime()) || !value.includes("T"))
-    throw new CliError("INVALID_OPTION", `--now must be an ISO date-time: ${value}`);
-  return now;
+  if (!isIsoDateTime(value))
+    throw new CliError("INVALID_OPTION", `--now must be a valid ISO date-time: ${value}`);
+  return new Date(value);
 }
 
 function parseScope(value: string): DutyScope {
@@ -206,6 +206,11 @@ function requirePositional(positionals: string[], index: number, label: string):
   if (!value)
     throw new CliError("USAGE", `Missing ${label}`);
   return value;
+}
+
+function assertMaxPositionals(positionals: string[], max: number, usage: string): void {
+  if (positionals.length > max)
+    throw new CliError("USAGE", `Unexpected argument "${positionals[max]}". Usage: ${usage}`);
 }
 
 function entityLabel(entity: string): string {
@@ -319,6 +324,7 @@ function planSummary(plan: SeasonPlan) {
 function dispatchEntity(plan: SeasonPlan, entity: string, positionals: string[], args: ParsedArgs, now: Date): DispatchResult {
   const action = requirePositional(positionals, 0, `${entity} action`);
   const command = `${entity} ${action}`;
+  assertMaxPositionals(positionals, action === "show" || action === "edit" || action === "delete" ? 2 : 1, `${command} [id] [options]`);
 
   if (action === "list") {
     return { command, entity, action, result: listEntities(plan, entity), mutated: false };
@@ -456,6 +462,7 @@ function dispatchDuties(plan: SeasonPlan, scope: DutyScope, positionals: string[
   const parentId = requirePositional(positionals, 1, `${scope} ID`);
   const entity = "duty";
   const command = `${scopeCommand(scope)} duties ${action}`;
+  assertMaxPositionals(positionals, action === "show" || action === "edit" || action === "delete" ? 3 : 2, `${command} <${scope}Id> [dutyId] [options]`);
 
   if (action === "list") {
     return { command, entity, action, result: dutyParent(plan, scope, parentId).slots, mutated: false };
@@ -492,6 +499,7 @@ function dispatchConfig(plan: SeasonPlan, kind: "roles" | "locations", positiona
   const action = requirePositional(positionals, 0, `${kind} action`);
   const entity = kind === "roles" ? "role" : "location";
   const command = `config ${kind} ${action}`;
+  assertMaxPositionals(positionals, action === "show" || action === "edit" || action === "delete" ? 2 : 1, `${command} [id] [options]`);
 
   if (action === "list") {
     return { command, entity, action, result: kind === "roles" ? plan.config.roles : plan.config.locations, mutated: false };
@@ -560,6 +568,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   const rest = positionals.slice(1);
 
   if (command === "plan") {
+    assertMaxPositionals(rest, 1, "plan show|edit [options]");
     const action = requirePositional(rest, 0, "plan action");
     if (action === "show")
       return { command: "plan show", entity: "plan", action, result: planSummary(plan), mutated: false };
@@ -571,6 +580,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   }
 
   if (command === "club") {
+    assertMaxPositionals(rest, 1, "club show|edit [options]");
     const action = requirePositional(rest, 0, "club action");
     if (action === "show" || action === "list")
       return { command: `club ${action}`, entity: "club", action, result: plan.club, mutated: false };
@@ -605,6 +615,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   }
 
   if (command === "validate") {
+    assertMaxPositionals(rest, 0, "validate [options]");
     const issues = validatePlanReferences(plan);
     if (issues.length)
       throw new CliError("VALIDATION", `Plan is invalid: ${issues.join("; ")}`);
@@ -618,6 +629,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   }
 
   if (command === "assign" || command === "unassign") {
+    assertMaxPositionals(rest, 0, `${command} --match|--gameday <id> --duty <id> [--member <id>]`);
     const matchId = option(args, "match");
     const gamedayId = option(args, "gameday");
     if (!!matchId === !!gamedayId)
@@ -646,6 +658,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   }
 
   if (command === "auto-assign") {
+    assertMaxPositionals(rest, 2, "auto-assign match <matchId> [options]");
     if (rest[0] !== "match")
       throw new CliError("USAGE", "Use auto-assign match <matchId>");
     const matchId = requirePositional(rest, 1, "match ID");
@@ -660,6 +673,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
   }
 
   if (command === "complete-assignments") {
+    assertMaxPositionals(rest, 0, "complete-assignments [options]");
     const completedCount = completeClosedAssignments(plan, now);
     return {
       command,
@@ -864,6 +878,8 @@ async function main(): Promise<void> {
 
   if (result.mutated)
     await savePlanDocument(document, now);
+  if (result.command === "plan edit")
+    result.result = planSummary(document.plan);
 
   if (json)
     process.stdout.write(`${JSON.stringify({ command: result.command, result: result.result })}\n`);

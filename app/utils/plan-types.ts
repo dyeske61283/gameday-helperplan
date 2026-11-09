@@ -133,6 +133,19 @@ export const SeasonPlanSchema = z.strictObject({
 
 export type SeasonPlan = z.infer<typeof SeasonPlanSchema>;
 
+const isoDateTimeSchema = z.iso.datetime();
+const isoDateSchema = z.iso.date();
+
+/** True when a string is a valid ISO date-time with an explicit time. */
+export function isIsoDateTime(value: string): boolean {
+  return isoDateTimeSchema.safeParse(value).success;
+}
+
+/** True when a string is a valid ISO calendar date (YYYY-MM-DD). */
+export function isIsoDate(value: string): boolean {
+  return isoDateSchema.safeParse(value).success;
+}
+
 const PlanVersionSchema = z.object({ schemaVersion: z.number().int() }).passthrough();
 
 type PlanRecord = Record<string, unknown>;
