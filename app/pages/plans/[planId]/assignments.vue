@@ -238,12 +238,18 @@ async function confirmAssignment() {
   if (!activeMatchId.value || !activeSlot.value)
     return;
 
-  planStore.assignMemberToSlot(
-    activeMatchId.value,
-    activeSlot.value.id,
-    selectedMemberId.value,
-    customHelperInput.value.trim() || null,
-  );
+  try {
+    planStore.assignMemberToSlot(
+      activeMatchId.value,
+      activeSlot.value.id,
+      selectedMemberId.value,
+      customHelperInput.value.trim() || null,
+    );
+  }
+  catch (error) {
+    toast.add({ title: t("ui.saveFailed"), description: (error as Error).message, color: "error" });
+    return;
+  }
 
   isAssignmentModalOpen.value = false;
   await autoSave(t("ui.slotUpdated"), t("ui.helperAssignmentUpdated"));

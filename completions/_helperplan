@@ -1,0 +1,95 @@
+#compdef helperplan
+
+# Static zsh completion for helperplan. Install as _helperplan in a directory
+# on $fpath, or source this file after `autoload -Uz compinit && compinit`.
+
+_helperplan() {
+  local -a commands entities actions config_types value_flags boolean_flags
+  commands=(
+    'plan:Show or edit plan metadata'
+    'club:Show or edit the club'
+    'teams:Manage teams'
+    'members:Manage members'
+    'skills:Manage skills'
+    'gamedays:Manage gamedays'
+    'matches:Manage matches'
+    'config:Manage roles and locations'
+    'roles:Alias for config roles'
+    'locations:Alias for config locations'
+    'validate:Validate plan references'
+    'assign:Assign a member to a duty'
+    'unassign:Clear a duty assignment'
+    'auto-assign:Auto-assign match duties'
+    'complete-assignments:Complete duties after gameday closing'
+  )
+  entities=(plan club teams members skills gamedays matches config roles locations)
+  actions=(add list show edit delete duties)
+  config_types=(roles locations)
+  value_flags=(
+    '--file[Decrypted SeasonPlan JSON file]:file:_files'
+    '--now[ISO timestamp for deterministic runs]:timestamp:'
+    '--season[Season label]:season:'
+    '--name[Entity name]:name:'
+    '--league[Team league]:league:'
+    '--contact-email[Club contact email]:email:'
+    '--homepage[Club homepage]:url:'
+    '--date[Gameday date YYYY-MM-DD]:date:'
+    '--location[Location ID]:location:'
+    '--match-ids[Comma-separated match IDs]:ids:'
+    '--opening-time[Opening time HH:MM[:SS]]:time:'
+    '--closing-time[Closing time HH:MM[:SS]]:time:'
+    '--notes[Notes]:notes:'
+    '--time[Match ISO date-time]:time:'
+    '--home-team[Home team ID]:team:'
+    '--away-team[Away team name]:name:'
+    '--helper-team[Helper team ID]:team:'
+    '--role[Role ID]:role:'
+    '--scope[Duty scope]:scope:(gameday match)'
+    '--required-skill[Required skill ID]:skill:'
+    '--icon[Role icon]:icon:'
+    '--link[Location link]:url:'
+    '--note[Location note]:note:'
+    '--member[Member ID]:member:'
+    '--duty[Duty ID]:duty:'
+    '--match[Match ID]:match:'
+    '--gameday[Gameday ID]:gameday:'
+    '--team-ids[Comma-separated team IDs]:ids:'
+    '--skill-ids[Comma-separated skill IDs]:ids:'
+  )
+  boolean_flags=(
+    '--json[Machine-readable JSON output]'
+    '--yes[Skip delete confirmation]'
+    '--help[Show help]'
+    '--balance-duty-counts[Balance duty counts]'
+    '--no-balance-duty-counts[Do not balance duty counts]'
+    '--exclude-conflicts[Exclude scheduling conflicts]'
+    '--no-exclude-conflicts[Allow scheduling conflicts]'
+  )
+
+  _arguments -C \
+    '1:command:->command' \
+    '2:action:->action' \
+    '3:argument:->argument' \
+    '*::option:->option'
+
+  case $state in
+    command)
+      _describe 'command' commands
+      ;;
+    action)
+      case $words[2] in
+        config) _describe 'config type' config_types ;;
+        plan|club) _values 'action' show edit list ;;
+        auto-assign) _values 'scope' match ;;
+        validate|complete-assignments) ;;
+        assign|unassign) _values 'option' --match --gameday --duty --member --json --now ;;
+        *) _describe 'action' actions ;;
+      esac
+      ;;
+    argument|option)
+      _values 'option' $value_flags $boolean_flags
+      ;;
+  esac
+}
+
+compdef _helperplan helperplan

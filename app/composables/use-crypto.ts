@@ -1,10 +1,10 @@
+import { decryptPlanBlob, encryptPlanBlob } from "../utils/plan-crypto";
+
 /**
  * Composable for client-side encryption using the Web Crypto API.
  * Inspired by Excalidraw's end-to-end encryption.
  * @see https://plus.excalidraw.com/blog/end-to-end-encryption
  */
-const PLAN_BLOB_FORMAT_PREFIX = "v1.";
-
 export function useEncryption() {
   /**
    * Generates a 128-bit AES-GCM key and returns its JWK 'k' parameter.
@@ -33,34 +33,7 @@ export function useEncryption() {
       throw new Error("Encryption is only available on the client side");
     }
 
-    const key = await globalThis.crypto.subtle.importKey(
-      "jwk",
-      {
-        k,
-        alg: "A128GCM",
-        ext: true,
-        key_ops: ["encrypt", "decrypt"],
-        kty: "oct",
-      },
-      { name: "AES-GCM", length: 128 },
-      false,
-      ["encrypt"],
-    );
-
-    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-    const encoded = new TextEncoder().encode(data);
-
-    const encrypted = await globalThis.crypto.subtle.encrypt(
-      { name: "AES-GCM", iv },
-      key,
-      encoded,
-    );
-
-    const payload = new Uint8Array(iv.length + encrypted.byteLength);
-    payload.set(iv);
-    payload.set(new Uint8Array(encrypted), iv.length);
-
-    return `${PLAN_BLOB_FORMAT_PREFIX}${btoa(String.fromCharCode(...payload))}`;
+    return encryptPlanBlob(data, k);
   };
 
   return {
@@ -82,37 +55,7 @@ export function useDecryption() {
       throw new Error("Decryption is only available on the client side");
     }
 
-    const isVersioned = blob.startsWith(PLAN_BLOB_FORMAT_PREFIX);
-    const binaryString = atob(isVersioned ? blob.slice(PLAN_BLOB_FORMAT_PREFIX.length) : blob);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-
-    const key = await globalThis.crypto.subtle.importKey(
-      "jwk",
-      {
-        k,
-        alg: "A128GCM",
-        ext: true,
-        key_ops: ["encrypt", "decrypt"],
-        kty: "oct",
-      },
-      { name: "AES-GCM", length: 128 },
-      false,
-      ["decrypt"],
-    );
-
-    const iv = isVersioned ? bytes.slice(0, 12) : new Uint8Array(12);
-    const ciphertext = isVersioned ? bytes.slice(12) : bytes;
-
-    const decrypted = await globalThis.crypto.subtle.decrypt(
-      { name: "AES-GCM", iv },
-      key,
-      ciphertext,
-    );
-
-    return new TextDecoder().decode(new Uint8Array(decrypted));
+    return decryptPlanBlob(blob, k);
   };
 
   return {

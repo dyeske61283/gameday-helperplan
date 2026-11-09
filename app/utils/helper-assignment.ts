@@ -1,5 +1,5 @@
-import type { Member, SeasonPlan, Slot } from "./plan-types";
-import { checkMemberConflict } from "./conflict-detector";
+import type { Member, SeasonPlan, Slot } from "./plan-types.ts";
+import { checkMemberConflict } from "./conflict-detector.ts";
 
 export type AutoAssignOptions = {
   /**
@@ -13,6 +13,9 @@ export type AutoAssignOptions = {
    * Default: true
    */
   excludeConflicts?: boolean;
+
+  /** Timestamp for deterministic runs. Defaults to the current time. */
+  now?: Date;
 };
 
 export type AutoAssignResult = {
@@ -28,6 +31,111 @@ export function isMemberEligibleForSlot(plan: SeasonPlan, slot: Slot, memberId: 
   if (!member)
     return false;
   return !requiredSkillId || member.skillIds.includes(requiredSkillId);
+}
+
+export type DutyScope = "gameday" | "match";
+
+export type DutyAssignmentErrorCode = "NOT_FOUND" | "INVALID_STATE" | "VALIDATION";
+
+export class DutyAssignmentError extends Error {
+  readonly code: DutyAssignmentErrorCode;
+
+  constructor(code: DutyAssignmentErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export type DutyRef = {
+  scope: DutyScope;
+  parentId: string;
+  dutyId: string;
+};
+
+export type DutyAssignment = {
+  memberId: string | null;
+  customHelperName?: string | null;
+};
+
+type DutyContainer = {
+  slots: Slot[];
+  updatedAt: Date;
+};
+
+function getDutyContainer(plan: SeasonPlan, scope: DutyScope, parentId: string): DutyContainer {
+  const container = scope === "gameday" ? plan.gamedays[parentId] : plan.matches[parentId];
+  if (!container)
+    throw new DutyAssignmentError("NOT_FOUND", `${scope === "gameday" ? "Gameday" : "Match"} not found: ${parentId}`);
+  return container;
+}
+
+function findDuty(container: DutyContainer, dutyId: string): Slot {
+  const slot = container.slots.find(candidate => candidate.id === dutyId);
+  if (!slot)
+    throw new DutyAssignmentError("NOT_FOUND", `Duty not found: ${dutyId}`);
+  return slot;
+}
+
+/**
+ * Assign or clear a duty. Automatic and member-facing claims require an open
+ * duty; the assignment editor may replace an existing assignment explicitly.
+ */
+export function setDutyAssignment(
+  plan: SeasonPlan,
+  ref: DutyRef,
+  assignment: DutyAssignment,
+  now = new Date(),
+  options: { requireOpen?: boolean } = {},
+): Slot {
+  const container = getDutyContainer(plan, ref.scope, ref.parentId);
+  const slot = findDuty(container, ref.dutyId);
+  const memberId = assignment.memberId ?? null;
+  const customHelperName = assignment.customHelperName?.trim() || null;
+
+  if (memberId && !plan.members[memberId])
+    throw new DutyAssignmentError("NOT_FOUND", `Member not found: ${memberId}`);
+  if (options.requireOpen && (slot.assignmentStatus !== "OPEN" || slot.assignedMemberId || slot.customHelperName))
+    throw new DutyAssignmentError("INVALID_STATE", "This duty has already been claimed");
+  if (memberId && !isMemberEligibleForSlot(plan, slot, memberId))
+    throw new DutyAssignmentError("VALIDATION", "This member does not have the required capability");
+
+  slot.assignedMemberId = memberId;
+  slot.customHelperName = memberId ? null : customHelperName;
+  slot.assignmentStatus = memberId || customHelperName ? "ASSIGNED" : "OPEN";
+  slot.updatedAt = now;
+  container.updatedAt = now;
+  plan.lastUpdated = now;
+  return slot;
+}
+
+export function assignDuty(plan: SeasonPlan, ref: DutyRef, memberId: string, now = new Date()): Slot {
+  return setDutyAssignment(plan, ref, { memberId }, now, { requireOpen: true });
+}
+
+export function unassignDuty(plan: SeasonPlan, ref: DutyRef, now = new Date()): Slot {
+  const container = getDutyContainer(plan, ref.scope, ref.parentId);
+  const slot = findDuty(container, ref.dutyId);
+  if (slot.assignmentStatus !== "ASSIGNED" || (!slot.assignedMemberId && !slot.customHelperName))
+    throw new DutyAssignmentError("INVALID_STATE", "Duty is not assigned");
+
+  slot.assignedMemberId = null;
+  slot.customHelperName = null;
+  slot.assignmentStatus = "OPEN";
+  slot.checkedIn = false;
+  slot.updatedAt = now;
+  container.updatedAt = now;
+  plan.lastUpdated = now;
+  return slot;
+}
+
+export function claimDuty(plan: SeasonPlan, matchId: string, slotId: string, memberId: string, now = new Date()): void {
+  const match = plan.matches[matchId];
+  const slot = match?.slots.find(candidate => candidate.id === slotId);
+  if (!match || !slot)
+    throw new DutyAssignmentError("NOT_FOUND", "Match or duty slot not found");
+  if (!plan.members[memberId])
+    throw new DutyAssignmentError("VALIDATION", "Select a member before claiming a duty");
+  assignDuty(plan, { scope: "match", parentId: matchId, dutyId: slotId }, memberId, now);
 }
 
 export function completeClosedAssignments(plan: SeasonPlan, now = new Date()): number {
@@ -114,6 +222,7 @@ export function autoAssignMatchDuties(
   const {
     balanceDutyCounts = true,
     excludeConflicts = true,
+    now = new Date(),
   } = options;
 
   const dutyCounts = getMemberDutyCounts(plan);
@@ -216,7 +325,7 @@ export function autoAssignMatchDuties(
       slot.assignedMemberId = chosen.id;
       slot.customHelperName = null;
       slot.assignmentStatus = "ASSIGNED";
-      slot.updatedAt = new Date();
+      slot.updatedAt = now;
       assignedInMatch.add(chosen.id);
       dutyCounts.set(chosen.id, (dutyCounts.get(chosen.id) || 0) + 1);
       assignedCount++;
@@ -226,7 +335,6 @@ export function autoAssignMatchDuties(
     }
   }
 
-  const now = new Date();
   match.updatedAt = now;
   plan.lastUpdated = now;
 

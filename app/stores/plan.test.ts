@@ -238,9 +238,13 @@ describe("usePlanStore", () => {
       store.updateTeam(newTeam.id, "Men Senior");
       expect(store.teams[newTeam.id]?.name).toBe("Men Senior");
 
-      store.deleteTeam(newTeam.id);
+      expect(store.deleteTeam(newTeam.id)).toBe(false);
+      expect(store.teams[newTeam.id]).toBeDefined();
+      expect(store.members[member.id]?.teamIds).toContain(newTeam.id);
+
+      store.deleteMember(member.id);
+      expect(store.deleteTeam(newTeam.id)).toBe(true);
       expect(store.teams[newTeam.id]).toBeUndefined();
-      expect(store.members[member.id]?.teamIds).not.toContain(newTeam.id);
     });
   });
 
@@ -249,6 +253,8 @@ describe("usePlanStore", () => {
       const store = usePlanStore();
       store.createNewPlan("test-plan", "test-key");
 
+      store.plan!.skills.referee = { id: "referee", name: "Referee", updatedAt: new Date() };
+      store.plan!.skills.esb = { id: "esb", name: "Scorekeeper", updatedAt: new Date() };
       const member = store.addMember({ name: "Jane Doe", skillIds: ["referee"] })!;
       expect(store.members[member.id]).toBeDefined();
       expect(store.members[member.id]?.name).toBe("Jane Doe");
@@ -267,18 +273,19 @@ describe("usePlanStore", () => {
       const store = usePlanStore();
       store.createNewPlan("test-plan-id", "test-key");
 
+      const team = store.addTeam("Helper Team")!;
       store.plan!.matches.m1 = {
         id: "m1",
         time: new Date(),
-        homeTeamId: "A",
+        homeTeamId: team.id,
         awayTeamName: "B",
         slots: [],
         updatedAt: new Date(0),
       };
 
-      store.assignHelperTeam("m1", "t1");
+      store.assignHelperTeam("m1", team.id);
 
-      expect(store.plan?.matches.m1.helperTeamId).toBe("t1");
+      expect(store.plan?.matches.m1.helperTeamId).toBe(team.id);
       expect(store.plan?.matches.m1.updatedAt.getTime()).toBeGreaterThan(0);
     });
   });
@@ -305,10 +312,11 @@ describe("usePlanStore", () => {
         updatedAt: new Date(0),
       };
 
-      store.assignMemberToSlot("m1", "slot-1", "mem-1", "Parent Volunteer");
+      const member = store.addMember({ name: "Parent Volunteer" })!;
+      store.assignMemberToSlot("m1", "slot-1", member.id, "Parent Volunteer");
 
-      expect(store.plan?.matches.m1?.slots[0]?.assignedMemberId).toBe("mem-1");
-      expect(store.plan?.matches.m1?.slots[0]?.customHelperName).toBe("Parent Volunteer");
+      expect(store.plan?.matches.m1?.slots[0]?.assignedMemberId).toBe(member.id);
+      expect(store.plan?.matches.m1?.slots[0]?.customHelperName).toBeNull();
     });
 
     it("should toggle check-in status on a slot", () => {
@@ -373,13 +381,13 @@ describe("usePlanStore", () => {
       const store = usePlanStore();
       store.createNewPlan("test-plan-id", "test-key");
 
-      store.addMember({ name: "Volunteer One", teamIds: ["team-helper"] });
       store.plan!.teams["team-helper"] = {
         id: "team-helper",
         name: "Helper Team",
         isManual: true,
         updatedAt: new Date(),
       };
+      store.addMember({ name: "Volunteer One", teamIds: ["team-helper"] });
       store.plan!.config.roles.push({
         id: "timekeeper",
         name: "Timekeeper",
@@ -427,6 +435,7 @@ describe("usePlanStore", () => {
     it("claims an open eligible slot without replacing an assignment", () => {
       const store = usePlanStore();
       store.createNewPlan("test-plan-id", "test-key");
+      store.plan!.skills.referee = { id: "referee", name: "Referee", updatedAt: new Date() };
       const member = store.addMember({ name: "Capable Helper", skillIds: ["referee"] })!;
       store.plan!.config.roles.push({ id: "referee-duty", name: "Referee", scope: "match", requiredSkillId: "referee" });
       store.plan!.matches.m1 = {
@@ -485,6 +494,7 @@ describe("usePlanStore", () => {
 
       const store = usePlanStore();
       store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key");
+      store.plan!.skills.referee = { id: "referee", name: "Referee", updatedAt: new Date() };
       const member = store.addMember({ name: "Capable Helper", skillIds: ["referee"] })!;
       store.plan!.config.roles.push({ id: "referee-duty", name: "Referee", scope: "match", requiredSkillId: "referee" });
       store.plan!.matches.m1 = {

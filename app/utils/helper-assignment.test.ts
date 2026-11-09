@@ -1,6 +1,6 @@
 import type { SeasonPlan } from "./plan-types";
 import { describe, expect, it } from "vitest";
-import { autoAssignMatchDuties, completeClosedAssignments, getMemberDutyCounts, isMemberEligibleForSlot } from "./helper-assignment";
+import { assignDuty, autoAssignMatchDuties, completeClosedAssignments, getMemberDutyCounts, isMemberEligibleForSlot, unassignDuty } from "./helper-assignment";
 import { CURRENT_SCHEMA_VERSION } from "./plan-types";
 
 describe("assign helpers to slots with restrictions and reducing assignment count average", () => {
@@ -189,6 +189,53 @@ describe("assign helpers to slots with restrictions and reducing assignment coun
     expect(isMemberEligibleForSlot(plan, slot, "m_bob")).toBe(false);
   });
 
+  it("assigns and unassigns match and gameday duties through the shared operation", () => {
+    const plan = createTestPlan();
+    const now = new Date("2026-10-25T12:00:00.000Z");
+    plan.gamedays.g1 = {
+      id: "g1",
+      date: "2026-10-15",
+      locationId: "hall",
+      matchIds: ["m_target"],
+      slots: [{ id: "gameday-slot", roleId: "referee", assignedMemberId: null, assignmentStatus: "OPEN", updatedAt: new Date(0) }],
+      closingTime: "18:00:00",
+      updatedAt: new Date(0),
+    };
+
+    assignDuty(plan, { scope: "match", parentId: "m_target", dutyId: "slot_ref" }, "m_alice", now);
+    assignDuty(plan, { scope: "gameday", parentId: "g1", dutyId: "gameday-slot" }, "m_alice", now);
+    expect(plan.matches.m_target!.slots[0]).toMatchObject({ assignedMemberId: "m_alice", assignmentStatus: "ASSIGNED", updatedAt: now });
+    expect(plan.gamedays.g1!.slots[0]).toMatchObject({ assignedMemberId: "m_alice", assignmentStatus: "ASSIGNED", updatedAt: now });
+
+    unassignDuty(plan, { scope: "match", parentId: "m_target", dutyId: "slot_ref" }, now);
+    unassignDuty(plan, { scope: "gameday", parentId: "g1", dutyId: "gameday-slot" }, now);
+    expect(plan.matches.m_target!.slots[0]).toMatchObject({ assignedMemberId: null, assignmentStatus: "OPEN" });
+    expect(plan.gamedays.g1!.slots[0]).toMatchObject({ assignedMemberId: null, assignmentStatus: "OPEN" });
+  });
+
+  it("rejects assigning an occupied or ineligible duty and unassigning an open duty", () => {
+    const plan = createTestPlan();
+    const now = new Date("2026-10-25T12:00:00.000Z");
+    const ref = { scope: "match" as const, parentId: "m_target", dutyId: "slot_ref" };
+
+    expect(() => assignDuty(plan, ref, "m_alice", now)).not.toThrow();
+    expect(() => assignDuty(plan, ref, "m_eric", now)).toThrow("already been claimed");
+    expect(() => unassignDuty(plan, ref, now)).not.toThrow();
+    expect(() => unassignDuty(plan, ref, now)).toThrow("not assigned");
+    expect(() => assignDuty(plan, ref, "m_bob", now)).toThrow("required capability");
+  });
+
+  it("keeps automatic assignment match-scoped and deterministic", () => {
+    const plan = createTestPlan();
+    const now = new Date("2026-10-25T12:00:00.000Z");
+
+    const result = autoAssignMatchDuties(plan, "m_target", { now });
+
+    expect(result.assignedCount).toBe(3);
+    expect(plan.matches.m_target!.slots.every(slot => slot.updatedAt === now)).toBe(true);
+    expect(plan.matches.m_target!.updatedAt).toBe(now);
+  });
+
   it("completes assigned duties after the gameday closes", () => {
     const plan = createTestPlan();
     const slot = plan.matches.m_target!.slots[0]!;
@@ -204,6 +251,8 @@ describe("assign helpers to slots with restrictions and reducing assignment coun
       updatedAt: new Date(),
     };
 
+    expect(completeClosedAssignments(plan, new Date("2026-10-15T17:59:00"))).toBe(0);
+    expect(slot.assignmentStatus).toBe("ASSIGNED");
     expect(completeClosedAssignments(plan, new Date("2026-10-15T18:01:00"))).toBe(1);
     expect(slot.assignmentStatus).toBe("COMPLETED");
   });

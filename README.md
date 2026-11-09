@@ -76,6 +76,20 @@ The encryption key is generated locally and only appears in the printed link.
 Treat that link as a bearer secret. GitHub Actions runs the same command for
 E2E deployments and publishes the link in the workflow summary.
 
+### Maintainer CLI
+
+`helperplan` operates on local decrypted plans and remote encrypted shared
+plans through the same domain operations as the web app:
+
+```bash
+helperplan teams list --file ./season-plan.json
+HELPERPLAN_URL="https://example.com/plans/<planId>#key=<key>" helperplan teams list
+```
+
+See [docs/cli.md](docs/cli.md) for the full command tree, JSON/error contract,
+delete confirmation, deterministic `--now` runs, remote conflict recovery, and
+static Bash/zsh completion installation.
+
 ## Toolchain
 
 This project uses ESLint for linting and formatting.

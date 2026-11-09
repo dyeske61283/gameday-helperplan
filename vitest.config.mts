@@ -25,6 +25,14 @@ export default defineConfig({
       },
       {
         test: {
+          name: "cli",
+          include: ["test/cli/*.{test,spec}.ts"],
+          environment: "node",
+          testTimeout: 30000,
+        },
+      },
+      {
+        test: {
           name: "app",
           include: ["app/**/*.{test,spec}.ts"],
           environment: "happy-dom",

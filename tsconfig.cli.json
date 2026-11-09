@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "cli/**/*.ts",
+    "app/utils/plan-crypto.ts",
+    "app/utils/plan-entities.ts",
+    "app/utils/helper-assignment.ts",
+    "app/utils/conflict-detector.ts",
+    "app/utils/plan-types.ts"
+  ]
+}

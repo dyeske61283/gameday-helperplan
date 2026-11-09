@@ -2,19 +2,26 @@
   "name": "helperplan",
   "type": "module",
   "private": true,
+  "bin": {
+    "helperplan": "./cli/helperplan.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "typecheck": "nuxt typecheck",
+    "typecheck": "nuxt typecheck && tsc -p tsconfig.cli.json --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:plan-schema": "vitest run app/utils/plan-types.test.ts --project=app",
     "test:api": "vitest run --project=api",
     "test:app": "vitest run --project=app",
+    "test:cli": "vitest run --project=cli",
     "test:workflow": "vitest run --project=workflow",
     "test:e2e": "vitest run --project=e2e",
     "test:preview": "vitest run --project=e2e --testNamePattern='Open a Shared Link'",

@@ -11,7 +11,16 @@ import { defineStore, skipHydrate } from "pinia";
 import { computed, ref, toRaw } from "vue";
 import examplePlan from "../../test/fixtures/plan-2025-2026.json";
 import { useDecryption, useEncryption } from "../composables/use-crypto";
-import { autoAssignMatchDuties, completeClosedAssignments, isMemberEligibleForSlot } from "../utils/helper-assignment";
+import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment } from "../utils/helper-assignment";
+import {
+  addMember as addMemberOperation,
+  addTeam as addTeamOperation,
+  deleteMember as deleteMemberOperation,
+  deleteTeam as deleteTeamOperation,
+  setMatchHelperTeam,
+  updateMember as updateMemberOperation,
+  updateTeam as updateTeamOperation,
+} from "../utils/plan-entities";
 import { CURRENT_SCHEMA_VERSION, parseSeasonPlan } from "../utils/plan-types";
 
 export const PLAN_RESUME_KEY = "gameday-plan-resume";
@@ -100,7 +109,6 @@ export const usePlanStore = defineStore("plan", () => {
 
       const decryptedData = await decryptBlob(response.blob, decryptionKey);
       const loadedPlan = parseSeasonPlan(JSON.parse(decryptedData));
-      completeClosedAssignments(loadedPlan);
 
       plan.value = loadedPlan;
       storageRevision.value = response.revision ?? 0;
@@ -162,7 +170,6 @@ export const usePlanStore = defineStore("plan", () => {
 
         if (!plan.value || updatedPlan.rev > plan.value.rev) {
           console.warn("Real-time update received: Rev", updatedPlan.rev);
-          completeClosedAssignments(updatedPlan);
           if (isEditing.value) {
             pendingUpdate.value = updatedPlan;
             pendingStorageRevision.value = update.revision;
@@ -343,37 +350,26 @@ export const usePlanStore = defineStore("plan", () => {
   function addTeam(name: string): Team | null {
     if (!plan.value)
       return null;
-    const newId = `team-${crypto.randomUUID().substring(0, 8)}`;
-    const now = new Date();
-    const newTeam: Team = {
-      id: newId,
-      name,
-      isManual: true,
-      updatedAt: now,
-    };
-    plan.value.teams[newId] = newTeam;
-    plan.value.lastUpdated = now;
-    return newTeam;
+    return addTeamOperation(plan.value, { name }, new Date());
   }
 
   function updateTeam(teamId: string, name: string) {
     if (!plan.value || !plan.value.teams[teamId])
       return;
-    const now = new Date();
-    plan.value.teams[teamId].name = name;
-    plan.value.teams[teamId].updatedAt = now;
-    plan.value.lastUpdated = now;
+    updateTeamOperation(plan.value, teamId, { name }, new Date());
   }
 
-  function deleteTeam(teamId: string) {
+  function deleteTeam(teamId: string): boolean {
     if (!plan.value)
-      return;
-    delete plan.value.teams[teamId];
-    // Remove team from all members
-    Object.values(plan.value.members).forEach((m) => {
-      m.teamIds = m.teamIds.filter(tId => tId !== teamId);
-    });
-    plan.value.lastUpdated = new Date();
+      return false;
+    try {
+      deleteTeamOperation(plan.value, teamId, new Date());
+      return true;
+    }
+    catch (err) {
+      error.value = err instanceof Error ? err.message : String(err);
+      return false;
+    }
   }
 
   // --- Domain Methods: Members ---
@@ -381,43 +377,31 @@ export const usePlanStore = defineStore("plan", () => {
   function addMember(data: Partial<Omit<Member, "id" | "updatedAt">> & { name: string }): Member | null {
     if (!plan.value)
       return null;
-    const newId = `member-${crypto.randomUUID().substring(0, 8)}`;
-    const now = new Date();
-    const newMember: Member = {
-      id: newId,
+    return addMemberOperation(plan.value, {
       name: data.name,
-      teamIds: data.teamIds ? [...data.teamIds] : [],
-      skillIds: data.skillIds ? [...data.skillIds] : [],
-      isManual: data.isManual ?? true,
-      updatedAt: now,
-    };
-    plan.value.members[newId] = newMember;
-    plan.value.lastUpdated = now;
-    return newMember;
+      teamIds: data.teamIds,
+      skillIds: data.skillIds,
+      isManual: data.isManual,
+    }, new Date());
   }
 
   function updateMember(memberId: string, updates: Partial<Omit<Member, "id">>) {
     if (!plan.value || !plan.value.members[memberId])
       return;
-    const member = plan.value.members[memberId];
-    if (updates.name !== undefined)
-      member.name = updates.name;
-    if (updates.teamIds !== undefined)
-      member.teamIds = [...updates.teamIds];
-    if (updates.skillIds !== undefined)
-      member.skillIds = [...updates.skillIds];
-    if (updates.isManual !== undefined)
-      member.isManual = updates.isManual;
-    const now = new Date();
-    member.updatedAt = now;
-    plan.value.lastUpdated = now;
+    updateMemberOperation(plan.value, memberId, updates, new Date());
   }
 
-  function deleteMember(memberId: string) {
+  function deleteMember(memberId: string): boolean {
     if (!plan.value)
-      return;
-    delete plan.value.members[memberId];
-    plan.value.lastUpdated = new Date();
+      return false;
+    try {
+      deleteMemberOperation(plan.value, memberId, new Date());
+      return true;
+    }
+    catch (err) {
+      error.value = err instanceof Error ? err.message : String(err);
+      return false;
+    }
   }
 
   // --- Domain Methods: Matches & Helpers ---
@@ -426,10 +410,7 @@ export const usePlanStore = defineStore("plan", () => {
     if (!plan.value || !plan.value.matches[matchId])
       return;
 
-    plan.value.matches[matchId].helperTeamId = teamId;
-    const now = new Date();
-    plan.value.matches[matchId].updatedAt = now;
-    plan.value.lastUpdated = now;
+    setMatchHelperTeam(plan.value, matchId, teamId, new Date());
   }
 
   function assignMemberToSlot(
@@ -441,46 +422,20 @@ export const usePlanStore = defineStore("plan", () => {
     if (!plan.value || !plan.value.matches[matchId])
       return;
 
-    const match = plan.value.matches[matchId];
-    const slot = match.slots?.find(s => s.id === slotId);
-    if (!slot)
-      return;
-
-    if (memberId && !isMemberEligibleForSlot(plan.value, slot, memberId))
-      return;
-
-    slot.assignedMemberId = memberId;
-    slot.customHelperName = customHelperName ?? null;
-    slot.assignmentStatus = memberId || customHelperName ? "ASSIGNED" : "OPEN";
-    const now = new Date();
-    slot.updatedAt = now;
-    match.updatedAt = now;
-    plan.value.lastUpdated = now;
+    setDutyAssignment(
+      plan.value,
+      { scope: "match", parentId: matchId, dutyId: slotId },
+      { memberId, customHelperName },
+      new Date(),
+    );
   }
 
   function claimSlot(matchId: string, slotId: string, memberId = selectedMemberId.value) {
     if (!plan.value)
       throw new Error("Plan is unavailable");
-    const match = plan.value.matches[matchId];
-    const member = memberId ? plan.value.members[memberId] : undefined;
-    const slot = match?.slots.find(candidate => candidate.id === slotId);
-    if (!match || !slot)
-      throw new Error("Match or duty slot not found");
-    if (!member)
-      throw new Error("Select a member before claiming a duty");
-    if (slot.assignmentStatus !== "OPEN" || slot.assignedMemberId || slot.customHelperName)
-      throw new Error("This duty has already been claimed");
-    if (!isMemberEligibleForSlot(plan.value, slot, member.id))
-      throw new Error("This member does not have the required capability");
-
-    const now = new Date();
-    slot.assignedMemberId = member.id;
-    slot.assignmentStatus = "ASSIGNED";
-    slot.customHelperName = null;
-    slot.updatedAt = now;
-    match.updatedAt = now;
-    plan.value.lastUpdated = now;
-    selectedMemberId.value = member.id;
+    const claimantId = memberId ?? "";
+    claimDuty(plan.value, matchId, slotId, claimantId, new Date());
+    selectedMemberId.value = claimantId;
   }
 
   function clearMatchSlots(matchId: string) {
