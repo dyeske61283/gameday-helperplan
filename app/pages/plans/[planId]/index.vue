@@ -125,7 +125,7 @@ const totalAssignedSlots = computed(() => {
     <h1 class="text-2xl font-bold">
       {{ $t("ui.schedule.couldNotOpenThisPlan") }}
     </h1>
-    <p class="text-error">
+    <p class="text-error-text">
       {{ planStore.error }}
     </p>
     <UButton to="/">
@@ -136,7 +136,7 @@ const totalAssignedSlots = computed(() => {
     <h1 class="text-2xl font-bold">
       {{ $t("ui.schedule.thisPlanIsUnavailable") }}
     </h1>
-    <p class="text-sm text-neutral-500">
+    <p class="text-sm text-on-surface-muted">
       {{ $t("ui.schedule.openAValidSharedPlanLinkToContinue") }}
     </p>
     <UButton to="/">
@@ -155,7 +155,7 @@ const totalAssignedSlots = computed(() => {
             {{ planStore.plan.season }}
           </UBadge>
         </div>
-        <p class="text-sm text-neutral-500">
+        <p class="text-sm text-on-surface-muted">
           {{ $t("ui.schedule.seasonFixturesHelperSchedulesAndRealTimeDutyTracking") }}
         </p>
       </div>
@@ -200,7 +200,7 @@ const totalAssignedSlots = computed(() => {
       <p v-if="shareState === 'copied'" role="status" class="text-sm text-success">
         {{ $t("ui.common.shareCopied") }}
       </p>
-      <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error">
+      <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error-text">
         {{ $t("ui.common.shareCopyFailed") }}
       </p>
     </section>
@@ -208,7 +208,7 @@ const totalAssignedSlots = computed(() => {
     <!-- Quick Stats Bar -->
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
       <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800">
-        <div class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
           {{ $t("ui.schedule.gamedays") }}
         </div>
         <div class="text-2xl font-black text-on-surface mt-1">
@@ -217,7 +217,7 @@ const totalAssignedSlots = computed(() => {
       </div>
 
       <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800">
-        <div class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
           {{ $t("ui.schedule.totalMatches") }}
         </div>
         <div class="text-2xl font-black text-on-surface mt-1">
@@ -226,7 +226,7 @@ const totalAssignedSlots = computed(() => {
       </div>
 
       <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800 col-span-2 sm:col-span-1">
-        <div class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
           {{ $t("ui.schedule.staffedDutySlots") }}
         </div>
         <div class="text-2xl font-black text-primary mt-1">
@@ -260,7 +260,7 @@ const totalAssignedSlots = computed(() => {
       </div>
 
       <!-- Active Filter Helper Message -->
-      <div v-if="matchedMember" class="text-xs text-secondary font-medium flex items-center gap-1.5">
+      <div v-if="matchedMember" class="text-xs text-secondary-text font-medium flex items-center gap-1.5">
         <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
         Filtering duties for <strong>{{ matchedMember.name }}</strong>. Use the button above to sync to Apple Calendar or Google Calendar.
       </div>
@@ -301,7 +301,7 @@ const totalAssignedSlots = computed(() => {
         <h2 class="text-xl font-bold capitalize">
           {{ month.label }}
         </h2>
-        <div class="grid grid-cols-7 gap-1 text-center text-xs text-neutral-500 sm:gap-2">
+        <div class="grid grid-cols-7 gap-1 text-center text-xs text-on-surface-muted sm:gap-2">
           <span v-for="day in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']" :key="day" class="py-1 font-semibold">
             {{ day }}
           </span>
@@ -326,11 +326,11 @@ const totalAssignedSlots = computed(() => {
 
     <!-- Empty State -->
     <div v-else class="text-center py-16 p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
-      <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-neutral-400 mb-3" />
+      <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-on-surface-muted mb-3" />
       <h3 class="text-lg font-bold text-on-surface">
         {{ $t("ui.schedule.noGamedaysFound") }}
       </h3>
-      <p class="text-sm text-neutral-500 mt-1 max-w-sm mx-auto">
+      <p class="text-sm text-on-surface-muted mt-1 max-w-sm mx-auto">
         {{ $t("ui.schedule.noMatchesOrDutyAssignmentsMatchYourCurrentSearchQuery") }}
       </p>
       <UButton

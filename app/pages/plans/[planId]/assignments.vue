@@ -299,7 +299,7 @@ async function handleSavePlan() {
         <h1 class="text-3xl font-extrabold text-on-surface tracking-tight">
           {{ $t("ui.assignments.dutyAssignments") }}
         </h1>
-        <p class="text-sm text-neutral-500">
+        <p class="text-sm text-on-surface-muted">
           {{ $t("ui.assignments.assignResponsibleHelperTeamsAndDistributeIndividualDutiesAcrossMatches") }}
         </p>
       </div>
@@ -359,7 +359,7 @@ async function handleSavePlan() {
             <label for="filter-unassigned" class="text-xs font-medium cursor-pointer">{{ $t("ui.assignments.unassigned") }}</label>
           </div>
 
-          <span class="text-xs text-neutral-500">
+          <span class="text-xs text-on-surface-muted">
             {{ filteredMatches.length }} matches
           </span>
         </div>
@@ -376,7 +376,7 @@ async function handleSavePlan() {
         <!-- Match Header & Helper Team Selector -->
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-neutral-200 dark:border-neutral-800">
           <div class="space-y-1">
-            <div class="flex items-center gap-2 text-xs font-semibold text-neutral-500">
+            <div class="flex items-center gap-2 text-xs font-semibold text-on-surface-muted">
               <span v-if="gamedayDate" class="flex items-center gap-1">
                 <UIcon name="i-lucide-calendar" class="w-3.5 h-3.5 text-primary" />
                 {{ formatDate(gamedayDate) }}
@@ -386,7 +386,7 @@ async function handleSavePlan() {
             </div>
             <div class="text-xl font-bold text-on-surface">
               <span>{{ planStore.teams[match.homeTeamId]?.name || match.homeTeamId }}</span>
-              <span class="mx-2 text-neutral-400 font-normal">{{ $t("ui.common.versus") }}</span>
+              <span class="mx-2 text-on-surface-muted font-normal">{{ $t("ui.common.versus") }}</span>
               <span class="text-neutral-600 dark:text-neutral-300">{{ match.awayTeamName }}</span>
             </div>
           </div>
@@ -395,7 +395,7 @@ async function handleSavePlan() {
           <div class="flex flex-col sm:items-end gap-2">
             <div class="flex flex-wrap items-center gap-3">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">{{ $t('ui.dutyTeam') }}</span>
+                <span class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">{{ $t('ui.dutyTeam') }}</span>
                 <select
                   :value="match.helperTeamId || ''"
                   class="text-xs font-semibold rounded-lg bg-surface-container-lowest border border-neutral-300 dark:border-neutral-700 px-3 py-1.5 text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
@@ -409,16 +409,17 @@ async function handleSavePlan() {
 
               <div class="flex items-center gap-1.5">
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="soft"
                   color="secondary"
                   icon="i-lucide-wand-sparkles"
+                  class="text-secondary-text!"
                   @click="handleAutoStaff(match.id)"
                 >
                   {{ $t("ui.assignments.autoStaff") }}
                 </UButton>
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   color="neutral"
                   icon="i-lucide-rotate-ccw"
@@ -434,17 +435,17 @@ async function handleSavePlan() {
               v-if="!match.helperTeamId && getSuggestedHelperTeams(match).length > 0"
               class="flex flex-wrap items-center gap-1.5"
             >
-              <span class="text-[10px] text-secondary font-bold uppercase flex items-center gap-1">
+              <span class="text-xs text-secondary-text font-bold uppercase flex items-center gap-1">
                 <UIcon name="i-lucide-sparkles" class="w-3 h-3" />
                 Suggested:
               </span>
               <UButton
                 v-for="suggestedTeamId in getSuggestedHelperTeams(match)"
                 :key="suggestedTeamId"
-                size="xs"
+                size="md"
                 variant="subtle"
                 color="secondary"
-                class="rounded-md text-[10px] py-0.5 px-2"
+                class="rounded-md text-xs py-0.5 px-2 text-secondary-text!"
                 @click="handleHelperTeamChange(match.id, suggestedTeamId)"
               >
                 + {{ planStore.teams[suggestedTeamId]?.name || suggestedTeamId }}
@@ -491,12 +492,12 @@ async function handleSavePlan() {
               <UIcon
                 v-if="matchConflicts[match.id]?.[slot.id]"
                 name="i-lucide-triangle-alert"
-                class="w-4 h-4 text-error shrink-0"
+                class="w-4 h-4 text-error-text shrink-0"
               />
               <UIcon
                 v-else
                 name="i-lucide-pencil"
-                class="w-3.5 h-3.5 text-neutral-400 shrink-0"
+                class="w-3.5 h-3.5 text-on-surface-muted shrink-0"
               />
             </div>
 
@@ -514,7 +515,7 @@ async function handleSavePlan() {
                 <!-- Conflict warning message -->
                 <div
                   v-if="matchConflicts[match.id]?.[slot.id]"
-                  class="flex items-center gap-1 text-[10px] text-error font-semibold"
+                  class="flex items-center gap-1 text-xs text-error-text font-semibold"
                 >
                   <UIcon name="i-lucide-triangle-alert" class="w-3 h-3 shrink-0" />
                   {{ matchConflicts[match.id]?.[slot.id]?.message }}
@@ -572,13 +573,13 @@ async function handleSavePlan() {
         <div v-if="activeSlot && activeMatch" class="space-y-6">
           <!-- Role Details Header -->
           <div class="p-3.5 rounded-xl bg-surface-container border border-neutral-200 dark:border-neutral-800 space-y-1">
-            <div class="text-xs font-semibold text-neutral-500 uppercase tracking-wider">
+            <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
               {{ $t("ui.assignments.selectedDuty") }}
             </div>
             <div class="text-base font-bold text-on-surface">
               {{ getRoleName(activeSlot.roleId) }}
             </div>
-            <div v-if="getRole(activeSlot.roleId)?.requiredSkillId" class="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium">
+            <div v-if="getRole(activeSlot.roleId)?.requiredSkillId" class="text-xs text-warning-text flex items-center gap-1 font-medium">
               <UIcon name="i-lucide-award" class="w-4 h-4" />
               Requires {{ getRole(activeSlot.roleId)?.requiredSkillId }} license
             </div>
@@ -638,7 +639,7 @@ async function handleSavePlan() {
                   <!-- Conflict warning in picker -->
                   <div
                     v-if="getMemberModalConflict(member.id)"
-                    class="flex items-center gap-1 pl-8 text-[10px] text-error font-semibold"
+                    class="flex items-center gap-1 pl-8 text-xs text-error-text font-semibold"
                   >
                     <UIcon name="i-lucide-triangle-alert" class="w-3 h-3 shrink-0" />
                     {{ getMemberModalConflict(member.id)?.message }}
@@ -666,7 +667,7 @@ async function handleSavePlan() {
                 </div>
               </div>
 
-              <div v-if="candidateMembers.length === 0" class="p-4 text-center text-xs text-neutral-400">
+              <div v-if="candidateMembers.length === 0" class="p-4 text-center text-xs text-on-surface-muted">
                 {{ $t("ui.assignments.noMembersFoundInThisRoster") }}
               </div>
             </div>

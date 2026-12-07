@@ -213,7 +213,7 @@ async function deleteTeam(teamId: string) {
           <h1 class="text-4xl font-bold tracking-tight text-on-surface">
             {{ $t("ui.setup.teams") }}
           </h1>
-          <p class="text-sm text-neutral-500 mt-1">
+          <p class="text-sm text-on-surface-muted mt-1">
             {{ $t("ui.teams.manageYourClubTeamsLicensesAndMemberRoles") }}
           </p>
         </div>
@@ -294,7 +294,7 @@ async function deleteTeam(teamId: string) {
               </div>
 
               <!-- Inside Members List -->
-              <div v-if="getMembersForTeam(item.value).length === 0" class="text-sm text-neutral-400 py-2 text-center">
+              <div v-if="getMembersForTeam(item.value).length === 0" class="text-sm text-on-surface-muted py-2 text-center">
                 <UButton
                   v-if="!searchQuery.trim() && item.value !== 'teamless' && item.memberCount === 0"
                   icon="i-lucide-user-round-plus"

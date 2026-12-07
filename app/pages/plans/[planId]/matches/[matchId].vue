@@ -78,7 +78,7 @@ async function resumeClaim() {
       <h1 class="text-xl font-bold">
         {{ $t("ui.match.matchNotFound") }}
       </h1>
-      <p class="text-sm text-neutral-500">
+      <p class="text-sm text-on-surface-muted">
         {{ $t("ui.match.thisMatchIsNotPartOfTheSharedPlan") }}
       </p>
       <UButton :to="planLink()">

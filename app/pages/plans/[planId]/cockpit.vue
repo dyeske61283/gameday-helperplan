@@ -47,7 +47,7 @@ const duties = computed(() => {
     </label>
     <div v-if="planStore.error" class="rounded-xl border border-dashed p-8 text-center space-y-3">
       <p>{{ $t('ui.loadPlanFailed') }}</p>
-      <p class="text-sm text-neutral-500">
+      <p class="text-sm text-on-surface-muted">
         {{ planError }}
       </p>
       <UButton to="/">
@@ -65,7 +65,7 @@ const duties = computed(() => {
         <p class="font-semibold">
           {{ planStore.roles.find(role => role.id === slot.roleId)?.name || slot.roleId }}
         </p>
-        <p class="text-sm text-neutral-500">
+        <p class="text-sm text-on-surface-muted">
           {{ match ? $t("ui.matchVersus", { home: planStore.teams[match.homeTeamId]?.name || match.homeTeamId, away: match.awayTeamName }) : $t("ui.gamedayDuty", { date: gameday?.date }) }}
         </p>
       </NuxtLink>

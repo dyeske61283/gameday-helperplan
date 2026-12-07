@@ -165,7 +165,7 @@ useHead({ title: t("ui.editPlan") });
       <h1 class="text-2xl font-bold">
         {{ $t("ui.planSetup.couldNotLoadPlan") }}
       </h1>
-      <p class="text-error">
+      <p class="text-error-text">
         {{ planStore.error }}
       </p>
       <UButton :to="planLink">
@@ -200,7 +200,7 @@ useHead({ title: t("ui.editPlan") });
           </UButton>
         </div>
       </header>
-      <div v-if="planStore.error" class="rounded-lg bg-error/10 p-4 text-error">
+      <div v-if="planStore.error" class="rounded-lg bg-error/10 p-4 text-error-text">
         {{ planStore.error }}
       </div>
       <section class="space-y-4 rounded-xl border p-5">
@@ -287,7 +287,7 @@ useHead({ title: t("ui.editPlan") });
         <p v-if="shareState === 'copied'" role="status" class="text-sm text-success">
           {{ $t("ui.common.shareCopied") }}
         </p>
-        <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error">
+        <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error-text">
           {{ $t("ui.common.shareCopyFailed") }}
         </p>
       </section>
