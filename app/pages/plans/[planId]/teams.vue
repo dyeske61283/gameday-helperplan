@@ -305,7 +305,7 @@ async function deleteTeam(teamId: string) {
                 </UButton>
                 <span v-else>{{ $t("ui.teams.noMembersFound") }}</span>
               </div>
-              <div v-else v-auto-animate class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   v-for="member in getMembersForTeam(item.value)"
                   :key="member.id"
