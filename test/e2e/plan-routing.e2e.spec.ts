@@ -250,6 +250,7 @@ describe("plan-scoped routing", async () => {
     };
     await auditDialog();
     await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
     await auditDialog();
     await page.getByLabel("Member profile", { exact: true }).selectOption("member-aaron-zipp");
     expect(await page.getByLabel("Member profile", { exact: true }).inputValue()).toBe("member-aaron-zipp");
@@ -397,6 +398,31 @@ describe("plan-scoped routing", async () => {
     await confirmation.getByRole("button", { name: "Delete Member" }).click();
     await deleteSave;
     await page.getByText("E2E Helper", { exact: true }).waitFor({ state: "detached" });
+    await page.close();
+  }, 90000);
+
+  it("opens the assignment dialog and selects a member with the keyboard in dark mode", async () => {
+    const page = await createPage();
+    await page.context().addCookies([
+      { name: "i18n_redirected", value: "en", url: testUrl("/") },
+      { name: "nuxt-color-mode", value: "dark", url: testUrl("/") },
+    ]);
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.goto(testUrl(`/plans/${seededPlanId}/assignments${seededPlanHash}`), { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Duty Assignments" }).waitFor();
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+
+    const slot = page.getByRole("button", { name: /Wischer 1/ }).first();
+    await slot.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Assign Helper to Slot" });
+    await dialog.waitFor();
+
+    await dialog.getByRole("button", { name: "All Club Members" }).click();
+    const memberRow = dialog.getByRole("button", { name: /Mustafa Gabler/ }).first();
+    await memberRow.focus();
+    await page.keyboard.press("Space");
+    await expect.poll(() => memberRow.getAttribute("aria-pressed")).toBe("true");
     await page.close();
   }, 90000);
 
