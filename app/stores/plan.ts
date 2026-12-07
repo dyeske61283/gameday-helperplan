@@ -100,7 +100,6 @@ export const usePlanStore = defineStore("plan", () => {
 
       const decryptedData = await decryptBlob(response.blob, decryptionKey);
       const loadedPlan = parseSeasonPlan(JSON.parse(decryptedData));
-      completeClosedAssignments(loadedPlan);
 
       plan.value = loadedPlan;
       storageRevision.value = response.revision ?? 0;
@@ -162,7 +161,6 @@ export const usePlanStore = defineStore("plan", () => {
 
         if (!plan.value || updatedPlan.rev > plan.value.rev) {
           console.warn("Real-time update received: Rev", updatedPlan.rev);
-          completeClosedAssignments(updatedPlan);
           if (isEditing.value) {
             pendingUpdate.value = updatedPlan;
             pendingStorageRevision.value = update.revision;
