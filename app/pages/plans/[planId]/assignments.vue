@@ -650,7 +650,7 @@ async function handleSavePlan() {
                 <div class="flex gap-1 shrink-0">
                   <UBadge
                     v-if="member.skillIds.includes('referee')"
-                    size="xs"
+                    size="md"
                     color="success"
                     variant="subtle"
                   >
@@ -658,7 +658,7 @@ async function handleSavePlan() {
                   </UBadge>
                   <UBadge
                     v-if="member.skillIds.includes('esb')"
-                    size="xs"
+                    size="md"
                     color="info"
                     variant="subtle"
                   >

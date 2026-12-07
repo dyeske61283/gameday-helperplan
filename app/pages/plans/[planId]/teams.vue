@@ -264,7 +264,7 @@ async function deleteTeam(teamId: string) {
           <template #default="{ item }">
             <span class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span class="min-w-0 break-words">{{ item.label }}</span>
-              <UBadge color="neutral" variant="soft" size="sm" class="shrink-0 self-start sm:self-auto">
+              <UBadge color="neutral" variant="soft" size="md" class="shrink-0 self-start sm:self-auto">
                 {{ item.memberCount }} {{ $t("ui.members") }}
               </UBadge>
             </span>
@@ -274,7 +274,7 @@ async function deleteTeam(teamId: string) {
               <!-- Team Actions (CRUD) / Header Details inside Accordion -->
               <div v-if="item.value !== 'teamless'" class="flex justify-end gap-2 pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   icon="i-lucide-pencil"
                   color="neutral"
@@ -283,7 +283,7 @@ async function deleteTeam(teamId: string) {
                   {{ $t("ui.teams.editName") }}
                 </UButton>
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   icon="i-lucide-trash-2"
                   color="error"
@@ -328,7 +328,7 @@ async function deleteTeam(teamId: string) {
                         <UBadge
                           v-for="tId in member.teamIds"
                           :key="tId"
-                          size="xs"
+                          size="md"
                           variant="soft"
                         >
                           {{ planStore.teams[tId]?.name || tId }}

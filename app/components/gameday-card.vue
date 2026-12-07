@@ -100,7 +100,7 @@ function matchLink(matchId: string) {
           </span>
         </div>
       </div>
-      <UBadge variant="soft" color="primary" size="sm">
+      <UBadge variant="soft" color="primary" size="md">
         {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
       </UBadge>
     </div>
@@ -164,10 +164,10 @@ function matchLink(matchId: string) {
 
             <!-- Assignment status -->
             <div class="shrink-0">
-              <UBadge v-if="!isAssigned(slot)" size="xs" color="warning" variant="subtle">
+              <UBadge v-if="!isAssigned(slot)" size="md" color="warning" variant="subtle">
                 {{ t("dashboard.needed") }}
               </UBadge>
-              <UBadge v-if="isAssigned(slot)" size="xs" color="success" variant="subtle">
+              <UBadge v-if="isAssigned(slot)" size="md" color="success" variant="subtle">
                 {{ $t("ui.common.assigned") }}
               </UBadge>
             </div>
