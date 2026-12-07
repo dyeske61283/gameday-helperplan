@@ -249,7 +249,7 @@ useHead({ title: t("ui.editPlan") });
             {{ $t("ui.planSetup.addMember") }}
           </UButton>
         </div>
-        <div v-for="member in members" :key="member.id" class="space-y-2 rounded-lg border p-3">
+        <div v-for="member in members" :key="member.id" class="space-y-2 p-3">
           <div class="flex gap-2">
             <UInput v-model="member.name" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
               {{ $t("ui.common.remove") }}
