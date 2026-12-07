@@ -74,6 +74,8 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    publishPlanUpdate(planId, { blob: plan.blob, revision: storedPlan.revision ?? 0 });
+
     return { blob: plan.blob, revision: storedPlan.revision };
   });
 });
