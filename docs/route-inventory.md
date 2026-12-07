@@ -101,14 +101,16 @@ pnpm exec vitest run --project=e2e test/e2e/plan-routing.e2e.spec.ts
 
 The routing spec verifies the link-first base state, schedule/calendar toggle,
 direct shared match links, member selection and claiming through cockpit reload,
-team/member create and edit, guest-to-member assignment updates, plan-context
-links, and recoverable load failure. The member-selection dialog is audited in
-light and dark mode. It expects all 9 browser tests to pass.
+team/member create and edit, guest-to-member assignment updates, keyboard-only
+assignment selection, plan-context links, and recoverable load failure. The
+member-selection dialog is audited in light and dark mode. It expects all 11
+browser tests to pass.
 
 Run the full browser project with `pnpm test:e2e`, the complete suite with
 `pnpm test`, and accessibility checks with `pnpm test:a11y`. The CI workflow
 seeds separate workflow, routing, and editing plans, runs `pnpm test`, then
-`pnpm test:a11y`. The accessibility script audits root-linked pages in light
-and dark mode; the member-selection dialog is audited in both modes by the
-plan-routing browser workflow. CI passes when Vitest and accessibility checks
-exit successfully with no axe violations.
+`pnpm test:a11y`. The accessibility script seeds a plan and audits `/`, the
+public footer pages, and the plan-scoped schedule, assignments, teams, cockpit,
+setup, and match routes in light and dark mode; the member-selection dialog is
+audited in both modes by the plan-routing browser workflow. CI passes when
+Vitest and accessibility checks exit successfully with no axe violations.
