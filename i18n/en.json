@@ -151,6 +151,11 @@
     "needed": "Needed"
   },
   "ui": {
+    "error": {
+      "notFound": "Page not found",
+      "notFoundDescription": "The page you requested does not exist or has moved.",
+      "generic": "Something went wrong"
+    },
     "shareLink": "Share link",
     "clubName": "Club Name",
     "clubExample": "TSV Musterstadt",
