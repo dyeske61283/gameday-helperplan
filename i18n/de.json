@@ -355,6 +355,7 @@
       "deleteTeam": "Team löschen",
       "deleteMember": "Mitglied löschen",
       "deleteMemberTitle": "Mitglied löschen?",
+      "deleteBlocked": "Löschen noch nicht möglich",
       "confirmDeleteMember": "{name} aus diesem Plan entfernen?",
       "memberDeleted": "Mitglied gelöscht",
       "noMembersFound": "Keine Mitglieder gefunden"

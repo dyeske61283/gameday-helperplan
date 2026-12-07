@@ -30,6 +30,7 @@ CRDTs better support offline edits and richer multi-writer collaboration, but re
 - Merge semantics must account for stable entity IDs, collections, additions, and deletions.
 - Tests must cover independent edits, same-field edits, delete-versus-edit, stale CAS writes, and explicit resolution.
 - Offline reconciliation, editor identity, and a full collaborative presence/locking protocol are out of scope.
+- SSE fan-out is process-local. Cross-instance live updates require a Deno KV watch or another shared change feed; the storage driver used for plans has no watch hook.
 - Production auto-merge retries re-encrypt the plan. Do not implement that path until the fixed-IV AES-GCM format is replaced with the nonce-safe format tracked in #70.
 - The prototype is retained as reference on its `prototype/issue-63-plan-merge` branch; only this decision record is merged to `main`.
 

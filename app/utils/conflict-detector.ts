@@ -1,4 +1,4 @@
-import type { Match, SeasonPlan } from "./plan-types";
+import type { Match, SeasonPlan } from "./plan-types.ts";
 
 export type ScheduleConflict = {
   type: "player_overlap" | "duty_overlap";

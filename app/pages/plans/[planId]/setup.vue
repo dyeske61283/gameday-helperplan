@@ -5,6 +5,7 @@ import type { SeasonPlan } from "../../../utils/plan-types";
 import { toRaw } from "vue";
 import { usePlanStore } from "../../../stores/plan";
 import { copyToClipboard } from "../../../utils/clipboard";
+import { addMember as addMemberOperation, addTeam as addTeamOperation, replaceLocations, replaceRoles } from "../../../utils/plan-entities";
 import { createPlanLink } from "../../../utils/plan-links";
 
 const route = useRoute();
@@ -59,8 +60,7 @@ function addTeam() {
   const name = newTeamName.value.trim();
   if (!name || !draft.value)
     return;
-  const id = `team-${crypto.randomUUID().slice(0, 8)}`;
-  draft.value.teams[id] = { id, name, isManual: true, updatedAt: new Date() };
+  addTeamOperation(draft.value, { name }, new Date());
   newTeamName.value = "";
   markDirty();
 }
@@ -77,8 +77,7 @@ function addMember() {
   const name = newMemberName.value.trim();
   if (!name || !draft.value)
     return;
-  const id = `member-${crypto.randomUUID().slice(0, 8)}`;
-  draft.value.members[id] = { id, name, teamIds: [], skillIds: [], isManual: true, updatedAt: new Date() };
+  addMemberOperation(draft.value, { name }, new Date());
   newMemberName.value = "";
   markDirty();
 }
@@ -109,15 +108,15 @@ async function save() {
   }
   draft.value.club = { ...draft.value.club, name: clubName.value.trim(), contactEmail: contactEmail.value.trim(), homepage: homepage.value.trim(), lastUpdated: new Date() };
   draft.value.season = season.value.trim();
-  draft.value.config.roles = rolesText.value.split("\n").map((line, index) => {
+  replaceRoles(draft.value, rolesText.value.split("\n").map((line, index) => {
     const [name, scope = planStore.roles[index]?.scope ?? "match"] = line.split("|").map(value => value.trim());
     const previous = planStore.roles[index];
     return { id: previous?.id ?? `role-${index + 1}`, name: name ?? "", scope: scope === "gameday" ? "gameday" as const : "match" as const, requiredSkillId: previous?.requiredSkillId ?? "" };
-  }).filter(role => Boolean(role.name));
-  draft.value.config.locations = locationsText.value.split("\n").map((line, index) => {
+  }).filter(role => Boolean(role.name)), new Date());
+  replaceLocations(draft.value, locationsText.value.split("\n").map((line, index) => {
     const [name, link] = line.split("|").map(value => value.trim());
     return { id: planStore.locations[index]?.id ?? `location-${index + 1}`, name: name ?? "", ...(link ? { link } : {}) };
-  }).filter(location => Boolean(location.name));
+  }).filter(location => Boolean(location.name)), new Date());
   Object.values(draft.value.teams).forEach((team) => {
     team.name = team.name.trim();
     team.updatedAt = new Date();

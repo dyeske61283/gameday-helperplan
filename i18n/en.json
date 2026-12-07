@@ -355,6 +355,7 @@
       "deleteTeam": "Delete Team",
       "deleteMember": "Delete Member",
       "deleteMemberTitle": "Delete member?",
+      "deleteBlocked": "Cannot delete yet",
       "confirmDeleteMember": "Remove {name} from this plan?",
       "memberDeleted": "Member deleted",
       "noMembersFound": "No members found"

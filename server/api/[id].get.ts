@@ -49,7 +49,6 @@ export default eventHandler(async (event) => {
   plan.revision ??= 0;
 
   if (getHeader(event, "accept") === "text/event-stream") {
-    let unwatch: Awaited<ReturnType<typeof storage.watch>> | undefined;
     let isClosed = false;
     const eventStream = createEventStream(event);
     const denoEvent = event as typeof event & {
@@ -57,74 +56,52 @@ export default eventHandler(async (event) => {
     };
     denoEvent.runtime?.deno?.info?.completed?.catch(error => console.warn("Deno plan stream request closed", error));
 
-    async function stopWatching() {
-      const stop = unwatch;
-      unwatch = undefined;
-      if (!stop)
+    const unsubscribe = subscribeToPlan(id, (update) => {
+      if (isClosed)
         return;
-      try {
-        await stop();
-      }
-      catch (error) {
-        console.warn("Failed to stop closed plan watcher", error);
-      }
-    }
+      void eventStream.push(JSON.stringify(update)).catch((error) => {
+        console.error("Failed to push update to event stream", error);
+        void closeEventStream();
+      });
+    });
 
     async function closeEventStream() {
+      if (isClosed)
+        return;
       isClosed = true;
+      unsubscribe();
       try {
         await eventStream.close();
       }
       catch (error) {
         console.warn("Failed to close plan event stream", error);
       }
-      await stopWatching();
     }
 
     eventStream.onClosed(() => {
       isClosed = true;
-      void stopWatching();
+      unsubscribe();
     });
 
-    if (plan) {
-      eventStream.push(JSON.stringify({ blob: plan.blob, revision: plan.revision }));
-    }
-
+    let initialPlan = plan;
     try {
-      unwatch = await storage.watch(async (planUpdateEvent, planIdIncludingPrefix) => {
-        if (isClosed)
-          return;
-        if (planIdIncludingPrefix !== `${storageName}:${id}`)
-          return;
-        if (planUpdateEvent === "remove") {
-          await closeEventStream();
-          return;
-        }
-
-        if (planUpdateEvent === "update") {
-          try {
-            const latestPlan = await storage.getItem(id);
-            if (!latestPlan || isClosed) {
-              await closeEventStream();
-              return;
-            }
-            const hydratedPlan = await hydrateChunks(latestPlan, id);
-            await eventStream.push(JSON.stringify({ blob: hydratedPlan.blob, revision: hydratedPlan.revision ?? 0 }));
-          }
-          catch (error) {
-            console.error("Failed to push update to event stream", error);
-            await closeEventStream();
-          }
-        }
-      });
-      if (isClosed)
-        await stopWatching();
+      const latestPlan = await storage.getItem(id);
+      if (latestPlan)
+        initialPlan = await hydrateChunks(latestPlan, id);
     }
     catch (error) {
-      console.error("Storage watch failed", error);
+      console.error("Failed to read latest plan for event stream", error);
     }
 
-    return eventStream.send();
+    eventStream.push(JSON.stringify({ blob: initialPlan.blob, revision: initialPlan.revision ?? 0 }));
+
+    try {
+      return await eventStream.send();
+    }
+    catch (error) {
+      await closeEventStream();
+      throw error;
+    }
   }
 
   return plan;
