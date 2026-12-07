@@ -40,6 +40,11 @@ const selectedMemberId = ref<string | null>(null);
 const customHelperInput = ref("");
 const memberListTab = ref<"team" | "all">("team");
 
+function selectMember(memberId: string) {
+  selectedMemberId.value = memberId;
+  customHelperInput.value = "";
+}
+
 usePlanInit();
 
 const planLink = computed(() => {
@@ -453,25 +458,30 @@ async function handleSavePlan() {
           <div
             v-for="slot in match.slots"
             :key="slot.id"
-            class="p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3"
+            role="button"
+            tabindex="0"
+            aria-haspopup="dialog"
+            class="p-3.5 rounded-md transition-colors cursor-pointer flex flex-col justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             :class="[
               matchConflicts[match.id]?.[slot.id]
-                ? 'bg-error/5 border-error/40 hover:border-error'
+                ? 'bg-error/5 hover:bg-error/10'
                 : getMemberName(slot)
-                  ? 'bg-surface-container-lowest border-neutral-200 dark:border-neutral-800 hover:border-primary/50'
-                  : 'bg-amber-500/5 border-dashed border-amber-500/30 hover:border-amber-500',
+                  ? 'bg-transparent hover:bg-primary/5'
+                  : 'bg-amber-500/5 hover:bg-amber-500/10',
             ]"
             @click="openAssignmentModal(match.id, slot)"
+            @keydown.enter.prevent="openAssignmentModal(match.id, slot)"
+            @keydown.space.prevent="openAssignmentModal(match.id, slot)"
           >
             <!-- Slot Role Header -->
             <div class="flex items-start justify-between gap-2">
               <div class="space-y-0.5">
-                <span class="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block">
+                <span class="text-xs font-bold text-on-surface-muted uppercase tracking-wider block">
                   {{ getRoleName(slot.roleId) }}
                 </span>
                 <span
                   v-if="getRole(slot.roleId)?.requiredSkillId"
-                  class="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-0.5 font-medium"
+                  class="text-xs text-warning-text flex items-center gap-0.5 font-medium"
                 >
                   <UIcon name="i-lucide-award" class="w-3 h-3" />
                   Requires {{ getRole(slot.roleId)?.requiredSkillId }}
@@ -522,11 +532,11 @@ async function handleSavePlan() {
 
     <!-- Empty State -->
     <div v-else class="text-center py-16 p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
-      <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-neutral-400 mb-3" />
-      <h3 class="text-lg font-bold text-on-surface">
+      <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-on-surface-muted mb-3" />
+      <h2 class="text-lg font-bold text-on-surface">
         {{ $t("ui.assignments.noMatchesMatchTheFilters") }}
-      </h3>
-      <p class="text-sm text-neutral-500 mt-1">
+      </h2>
+      <p class="text-sm text-on-surface-muted mt-1">
         {{ $t("ui.assignments.tryAdjustingYourSearchCriteriaOrToggleOffUnassignedFilters") }}
       </p>
       <UButton
@@ -578,16 +588,18 @@ async function handleSavePlan() {
           <div class="flex rounded-lg bg-surface-container p-1 text-xs font-semibold">
             <button
               type="button"
-              class="flex-1 py-1.5 rounded-md transition-all"
-              :class="memberListTab === 'team' ? 'bg-surface text-primary shadow-xs' : 'text-neutral-500 hover:text-on-surface'"
+              :aria-pressed="memberListTab === 'team'"
+              class="flex-1 py-1.5 rounded-md transition-colors"
+              :class="memberListTab === 'team' ? 'bg-surface text-primary shadow-xs' : 'text-on-surface-muted hover:text-on-surface'"
               @click="memberListTab = 'team'"
             >
               Assigned Team Roster ({{ planStore.teams[activeMatch.helperTeamId || '']?.name || 'No Team' }})
             </button>
             <button
               type="button"
-              class="flex-1 py-1.5 rounded-md transition-all"
-              :class="memberListTab === 'all' ? 'bg-surface text-primary shadow-xs' : 'text-neutral-500 hover:text-on-surface'"
+              :aria-pressed="memberListTab === 'all'"
+              class="flex-1 py-1.5 rounded-md transition-colors"
+              :class="memberListTab === 'all' ? 'bg-surface text-primary shadow-xs' : 'text-on-surface-muted hover:text-on-surface'"
               @click="memberListTab = 'all'"
             >
               {{ $t("ui.assignments.allClubMembers") }}
@@ -596,18 +608,25 @@ async function handleSavePlan() {
 
           <!-- Members List Picker -->
           <div class="space-y-2">
-            <label class="block text-xs font-bold text-neutral-500 uppercase tracking-wider">{{ $t('ui.selectMember') }}</label>
-            <div class="max-h-56 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl p-1">
+            <p id="member-picker-label" class="block text-xs font-bold text-on-surface-muted uppercase tracking-wider">
+              {{ $t('ui.selectMember') }}
+            </p>
+            <div role="group" aria-labelledby="member-picker-label" class="max-h-56 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl p-1">
               <div
                 v-for="member in candidateMembers"
                 :key="member.id"
-                class="p-2.5 rounded-lg flex items-center justify-between cursor-pointer transition-colors"
+                role="button"
+                tabindex="0"
+                :aria-pressed="selectedMemberId === member.id"
+                class="p-2.5 rounded-lg flex items-center justify-between cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 :class="[
                   selectedMemberId === member.id
                     ? 'bg-primary/10 text-primary font-bold'
                     : 'hover:bg-neutral-100 dark:hover:bg-neutral-800/60',
                 ]"
-                @click="selectedMemberId = member.id; customHelperInput = ''"
+                @click="selectMember(member.id)"
+                @keydown.enter.prevent="selectMember(member.id)"
+                @keydown.space.prevent="selectMember(member.id)"
               >
                 <div class="flex flex-col gap-0.5 min-w-0">
                   <div class="flex items-center gap-2">
