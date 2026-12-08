@@ -111,7 +111,7 @@ function matchLink(matchId: string) {
         <UBadge variant="soft" color="primary" size="md">
           {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
         </UBadge>
-        <UButton size="xs" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
+        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
           {{ t("ui.schedule.createMatch") }}
         </UButton>
       </div>
