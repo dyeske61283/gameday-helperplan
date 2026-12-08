@@ -1,7 +1,7 @@
 # Hosting Migration Evidence
 
 Checked 2026-12-08. This note is the evidence base for
-[ADR 0011](../adr/0011-host-on-cloudflare-workers.md). It records constraints,
+[ADR 0011](../adr/0011-hosting-platform.md). It records constraints,
 current behavior and limits; execution steps belong in migration issues.
 
 ## Decision Context
