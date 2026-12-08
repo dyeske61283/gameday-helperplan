@@ -6,11 +6,8 @@ const planStore = usePlanStore();
 const router = useRouter();
 const { t } = useI18n();
 const isNavigationPromptOpen = ref(false);
-const conflictChoices = ref<Record<string, "local" | "remote">>({});
-const hasAllConflictChoices = computed(() => planStore.mergeConflicts.every(conflict => conflictChoices.value[conflict.path]));
-let finishDecision: ((choice: UnsavedPlanChoice) => void) | undefined;
+let pendingDecision: { promise: Promise<UnsavedPlanChoice>; resolve: (choice: UnsavedPlanChoice) => void } | undefined;
 let removeNavigationGuard: (() => void) | undefined;
-let stopDirtyWatch: (() => void) | undefined;
 
 function preventDirtyUnload(event: BeforeUnloadEvent) {
   if (!planStore.isDirty)
@@ -20,14 +17,21 @@ function preventDirtyUnload(event: BeforeUnloadEvent) {
 }
 
 function requestNavigationChoice(): Promise<UnsavedPlanChoice> {
-  isNavigationPromptOpen.value = true;
-  return new Promise(resolve => finishDecision = resolve);
+  if (!pendingDecision) {
+    isNavigationPromptOpen.value = true;
+    let resolve!: (choice: UnsavedPlanChoice) => void;
+    const promise = new Promise<UnsavedPlanChoice>((resolver) => {
+      resolve = resolver;
+    });
+    pendingDecision = { promise, resolve };
+  }
+  return pendingDecision.promise;
 }
 
 function chooseNavigation(choice: UnsavedPlanChoice) {
   isNavigationPromptOpen.value = false;
-  finishDecision?.(choice);
-  finishDecision = undefined;
+  pendingDecision?.resolve(choice);
+  pendingDecision = undefined;
 }
 
 function formatConflictValue(value: unknown) {
@@ -38,17 +42,10 @@ function formatConflictValue(value: unknown) {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-watch(() => planStore.mergeConflicts, () => conflictChoices.value = {});
-
 onMounted(() => {
-  stopDirtyWatch = watch(() => planStore.isDirty, (dirty) => {
-    if (dirty)
-      window.addEventListener("beforeunload", preventDirtyUnload);
-    else
-      window.removeEventListener("beforeunload", preventDirtyUnload);
-  }, { immediate: true });
+  window.addEventListener("beforeunload", preventDirtyUnload);
   removeNavigationGuard = router.beforeEach(async (to, from) => {
-    if (!planStore.isDirty || to.fullPath === from.fullPath || /^\/plans\/[^/]+\/setup$/.test(from.path))
+    if (!planStore.isDirty || to.fullPath === from.fullPath)
       return true;
     const choice = await requestNavigationChoice();
     return resolveUnsavedPlanChoice(choice, () => planStore.savePlan(), () => planStore.discardLocalEdits());
@@ -56,7 +53,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  stopDirtyWatch?.();
   window.removeEventListener("beforeunload", preventDirtyUnload);
   removeNavigationGuard?.();
 });
@@ -75,7 +71,7 @@ onBeforeUnmount(() => {
         {{ $t("ui.concurrentPlanChanges", { count: planStore.mergeConflicts.length }) }}
       </p>
       <div v-if="planStore.mergeConflicts.length" class="max-h-72 space-y-3 overflow-y-auto rounded-md border border-warning/30 p-3">
-        <div v-for="(conflict, index) in planStore.mergeConflicts" :key="conflict.path" class="space-y-2 border-b border-warning/20 pb-3 last:border-0 last:pb-0">
+        <div v-for="conflict in planStore.mergeConflicts" :key="conflict.path" class="space-y-2 border-b border-warning/20 pb-3 last:border-0 last:pb-0">
           <p class="font-semibold">
             {{ $t("ui.conflictField", { path: conflict.path }) }}
           </p>
@@ -96,18 +92,6 @@ onBeforeUnmount(() => {
               {{ formatConflictValue(conflict.remote) }}
             </dd>
           </dl>
-          <label :for="`conflict-choice-${index}`" class="text-sm font-medium">{{ $t("ui.chooseResolution") }}</label>
-          <select :id="`conflict-choice-${index}`" v-model="conflictChoices[conflict.path]" class="rounded-md border bg-surface px-2 py-1 text-sm">
-            <option value="">
-              {{ $t("ui.chooseResolution") }}
-            </option>
-            <option value="local">
-              {{ $t("ui.useLocalValue") }}
-            </option>
-            <option value="remote">
-              {{ $t("ui.useRemoteValue") }}
-            </option>
-          </select>
         </div>
       </div>
       <div role="group" :aria-label="$t('ui.conflictActions')" class="flex flex-wrap gap-2">
@@ -116,9 +100,6 @@ onBeforeUnmount(() => {
         </UButton>
         <UButton :loading="planStore.isLoading" @click="planStore.retryLocal">
           {{ $t("ui.keepLocalAndRetry") }}
-        </UButton>
-        <UButton :disabled="!hasAllConflictChoices || planStore.isLoading" :loading="planStore.isLoading" @click="planStore.retryWithChoices(conflictChoices)">
-          {{ $t("ui.applyConflictChoices") }}
         </UButton>
       </div>
     </section>
