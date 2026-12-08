@@ -39,3 +39,4 @@ Helperplan coordinates club fixtures and helper duties. Members see assignments 
 - Assignment history required for swap auditing.
 - Final member-category vocabulary and cancellation semantics.
 - Final role configuration and quota rules.
+- Installable PWA / offline shell; plan URLs are saved directly to the home screen.

@@ -12,14 +12,14 @@ import { PLAN_RESUME_KEY, usePlanStore } from "../stores/plan";
  *   4. No plan → leave the UI in its empty state.
  *
  * Also starts the SSE watcher and calls initFromUrl() so the encryption
- * key is extracted from the URL hash before it is stripped away.
+ * key is extracted from the URL hash before the plan loads.
  */
 export function usePlanInit() {
   const planStore = usePlanStore();
   const route = useRoute();
 
   onMounted(async () => {
-    // 1. Extract key from URL hash (strips it from the URL afterwards)
+    // 1. Extract key from URL hash (the fragment stays in the browser URL)
     planStore.initFromUrl();
 
     const queryId = (route.params.planId as string | undefined) || (route.query.planId as string | undefined);

@@ -29,3 +29,7 @@ Are roles and slot counts configurable by the plan owner, with defaults applying
 ## Q20: Future Editing Authority
 
 Which mutations should eventually require the exceptional admin-mode activation? Candidates include member/category changes, capability changes, team/helper-team changes, fixture changes or cancellation, role definitions, and duty quotas. Current policy: shared-link editing remains unrestricted until this future boundary is designed.
+
+## Q21: Save Frequency for Reversible Actions
+
+Should every reusable edit require an explicit save, or should low-risk, reversible actions (a single assignment, claim or unassign) persist immediately while bulk editors keep the save/discard flow? The current behavior mixes a dirty indicator with a manual save bar. ADR 0008 settles conflict handling but not save cadence. Recommendation: keep explicit saves for bulk editors (setup, assignments), persist single reversible actions immediately, and never auto-save while unresolved conflicts exist. Reference: ADR 0008, #53, #60.
