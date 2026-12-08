@@ -1,4 +1,4 @@
-import type { SeasonPlan } from "./plan-types";
+import type { Match, SeasonPlan } from "./plan-types";
 
 export type ICalEvent = {
   uid?: string;
@@ -11,6 +11,10 @@ export type ICalEvent = {
   floating?: boolean;
 };
 
+const MATCH_DURATION_MS = 90 * 60 * 1000;
+const LINE_FOLD_OCTETS = 75;
+const CONTINUATION_PREFIX = " ";
+
 function formatDateToICS(date: Date, floating = false): string {
   const value = date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   return floating ? value.replace(/Z$/, "") : value;
@@ -18,14 +22,42 @@ function formatDateToICS(date: Date, floating = false): string {
 
 /**
  * Escapes characters per RFC 5545 section 3.3.11.
- * Newlines must be encoded as literal \n.
+ * Newlines must be encoded as literal \n; other C0 controls are dropped so
+ * plan text cannot start a new content line.
  */
 function escapeICSText(text: string): string {
   return text
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    .replace(/\r\n|[\r\n]/g, "\\n")
+    .replace(/\p{Cc}/gu, "");
+}
+
+/** Fold a content line to at most 75 octets per RFC 5545 section 3.1. */
+function foldICSLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= LINE_FOLD_OCTETS)
+    return line;
+
+  const parts: string[] = [];
+  let current = "";
+  let currentOctets = 0;
+  let limit = LINE_FOLD_OCTETS;
+
+  for (const character of line) {
+    const characterOctets = encoder.encode(character).length;
+    if (currentOctets + characterOctets > limit) {
+      parts.push(current);
+      current = "";
+      currentOctets = 0;
+      limit = LINE_FOLD_OCTETS - CONTINUATION_PREFIX.length;
+    }
+    current += character;
+    currentOctets += characterOctets;
+  }
+  parts.push(current);
+  return parts.join(`\r\n${CONTINUATION_PREFIX}`);
 }
 
 export function generateICS(events: ICalEvent[]): string {
@@ -35,11 +67,11 @@ export function generateICS(events: ICalEvent[]): string {
     "PRODID:-//Gameday Helperplan//EN",
     "CALSCALE:GREGORIAN",
   ];
+  const dtstamp = formatDateToICS(new Date());
 
   for (const event of events) {
     if (!Number.isFinite(event.startDate.getTime()) || !Number.isFinite(event.endDate.getTime()))
       continue;
-    const now = formatDateToICS(new Date());
     const start = formatDateToICS(new Date(event.startDate), event.floating);
     const end = formatDateToICS(new Date(event.endDate), event.floating);
     const uid = event.uid || `duty-${start}-${Math.random().toString(36).substring(2, 9)}@gameday-helperplan`;
@@ -47,7 +79,7 @@ export function generateICS(events: ICalEvent[]): string {
     lines.push(
       "BEGIN:VEVENT",
       `UID:${escapeICSText(uid)}`,
-      `DTSTAMP:${now}`,
+      `DTSTAMP:${dtstamp}`,
       `DTSTART:${start}`,
       `DTEND:${end}`,
       `SUMMARY:${escapeICSText(event.title)}`,
@@ -68,22 +100,26 @@ export function generateICS(events: ICalEvent[]): string {
   }
 
   lines.push("END:VCALENDAR");
-  return lines.join("\r\n");
+  return lines.map(foldICSLine).join("\r\n");
+}
+
+function matchContext(plan: SeasonPlan, match: Match) {
+  const homeTeam = plan.teams[match.homeTeamId]?.name || match.homeTeamId;
+  const gameday = Object.values(plan.gamedays).find(day => day.matchIds.includes(match.id));
+  const location = plan.config.locations.find(loc => loc.id === gameday?.locationId);
+  return { homeTeam, location };
 }
 
 export function generateMatchICal(plan: SeasonPlan): string {
   return generateICS(Object.values(plan.matches).map((match) => {
-    const homeTeam = plan.teams[match.homeTeamId]?.name || match.homeTeamId;
-    const gameday = Object.values(plan.gamedays).find(day => day.matchIds.includes(match.id));
-    const location = plan.config.locations.find(loc => loc.id === gameday?.locationId);
+    const { homeTeam, location } = matchContext(plan, match);
 
     return {
       uid: `match-${match.id}@gameday-helperplan`,
       title: `${homeTeam} vs ${match.awayTeamName}`,
       location: location?.name,
       startDate: match.time,
-      endDate: new Date(match.time.getTime() + 90 * 60 * 1000),
-      ...(match.status === "CANCELLED" ? { status: "CANCELLED" as const } : {}),
+      endDate: new Date(match.time.getTime() + MATCH_DURATION_MS),
     };
   }));
 }
@@ -102,11 +138,8 @@ export function generateMemberICal(plan: SeasonPlan, memberId: string, shareUrl?
       continue;
 
     const matchTime = new Date(match.time);
-    const endTime = new Date(matchTime.getTime() + 90 * 60 * 1000); // 90 min default match duration
-
-    const homeTeam = plan.teams[match.homeTeamId]?.name || match.homeTeamId;
-    const matchGameday = Object.values(plan.gamedays).find(gd => gd.matchIds.includes(match.id));
-    const location = plan.config.locations.find(loc => loc.id === matchGameday?.locationId);
+    const endTime = new Date(matchTime.getTime() + MATCH_DURATION_MS);
+    const { homeTeam, location } = matchContext(plan, match);
 
     for (const slot of assignedSlots) {
       const role = plan.config.roles.find(r => r.id === slot.roleId);
@@ -119,7 +152,7 @@ export function generateMemberICal(plan: SeasonPlan, memberId: string, shareUrl?
         description: `Helper Duty for ${roleName}\nMatch: ${homeTeam} vs ${match.awayTeamName}${shareUrl ? `\nPlan Link: ${shareUrl}` : ""}`,
         startDate: matchTime,
         endDate: endTime,
-        ...(slot.assignmentStatus === "CANCELLED" || match.status === "CANCELLED" ? { status: "CANCELLED" as const } : {}),
+        ...(slot.assignmentStatus === "CANCELLED" ? { status: "CANCELLED" as const } : {}),
       });
     }
   }
@@ -137,8 +170,9 @@ export function generateMemberICal(plan: SeasonPlan, memberId: string, shareUrl?
     const openingTime = gameday.openingTime || "09:00";
     const closingTime = gameday.closingTime || "18:00";
 
-    const startTime = new Date(`${dateStr}T${openingTime}:00Z`);
-    const endTime = new Date(`${dateStr}T${closingTime}:00Z`);
+    // Stored times are HH:MM or HH:MM:SS; both are valid after the date.
+    const startTime = new Date(`${dateStr}T${openingTime}Z`);
+    const endTime = new Date(`${dateStr}T${closingTime}Z`);
 
     for (const slot of assignedSlots) {
       const role = plan.config.roles.find(r => r.id === slot.roleId);
