@@ -1,12 +1,10 @@
 <!-- Nuxt requires camelCase dynamic parameter names here. -->
 <!-- eslint-disable unicorn/filename-case -->
 <script setup lang="ts">
-import type { SeasonPlan } from "../../../utils/plan-types";
-import { toRaw } from "vue";
 import { usePlanStore } from "../../../stores/plan";
 import { copyToClipboard } from "../../../utils/clipboard";
-import { addMember as addMemberOperation, addTeam as addTeamOperation, replaceLocations, replaceRoles } from "../../../utils/plan-entities";
 import { createPlanLink } from "../../../utils/plan-links";
+import { resolveUnsavedPlanChoice } from "../../../utils/unsaved-plan";
 
 const route = useRoute();
 const planStore = usePlanStore();
@@ -14,13 +12,9 @@ const toast = useToast();
 const { t } = useI18n();
 usePlanInit();
 
-onMounted(() => planStore.setEditing(true));
-onUnmounted(() => planStore.setEditing(false));
-
 const planLink = computed(() => planStore.key ? `/plans/${route.params.planId}#key=${planStore.key}` : `/plans/${route.params.planId}${route.hash}`);
 const scheduleLink = computed(() => planLink.value);
 const shareUrl = computed(() => planStore.key ? createPlanLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/setup`) : "");
-const draft = ref<SeasonPlan | null>(null);
 const clubName = ref("");
 const season = ref("");
 const contactEmail = ref("");
@@ -29,69 +23,86 @@ const rolesText = ref("");
 const locationsText = ref("");
 const newTeamName = ref("");
 const newMemberName = ref("");
-const isDirty = ref(false);
-const syncingDrafts = ref(false);
 const shareState = ref<"idle" | "copied" | "failed">("idle");
+const isReloadConfirmationOpen = ref(false);
 
 function syncDrafts() {
-  if (!planStore.plan || isDirty.value)
+  if (!planStore.plan)
     return;
-  syncingDrafts.value = true;
-  draft.value = structuredClone(toRaw(planStore.plan));
   clubName.value = planStore.plan.club.name;
   season.value = planStore.plan.season;
   contactEmail.value = planStore.plan.club.contactEmail;
   homepage.value = planStore.plan.club.homepage;
   rolesText.value = planStore.roles.map(role => `${role.name} | ${role.scope}`).join("\n");
   locationsText.value = planStore.locations.map(location => `${location.name}${location.link ? ` | ${location.link}` : ""}`).join("\n");
-  nextTick(() => syncingDrafts.value = false);
 }
 
 watch(() => planStore.plan, syncDrafts, { immediate: true });
-function markDirty() {
-  isDirty.value = true;
-  planStore.setEditing(true);
+
+function syncFormToStore() {
+  if (!planStore.plan)
+    return;
+  const roles = rolesText.value.split("\n").map((line, index) => {
+    const previous = planStore.roles[index];
+    const [name, scope] = line.split("|").map(value => value.trim());
+    const resolvedScope = scope === "gameday" || scope === "match" ? scope : previous?.scope ?? "match";
+    return {
+      ...(previous ?? { id: `role-${index + 1}`, requiredSkillId: "" }),
+      name: name ?? "",
+      scope: resolvedScope,
+    };
+  }).filter(role => Boolean(role.name));
+  const locations = locationsText.value.split("\n").map((line, index) => {
+    const [name, link] = line.split("|").map(value => value.trim());
+    return {
+      ...(planStore.locations[index] ?? { id: `location-${index + 1}` }),
+      name: name ?? "",
+      link: link || undefined,
+    };
+  }).filter(location => Boolean(location.name));
+  planStore.updatePlanSetup({
+    clubName: clubName.value,
+    season: season.value,
+    contactEmail: contactEmail.value,
+    homepage: homepage.value,
+    roles,
+    locations,
+  });
 }
 
-const teams = computed(() => Object.values(draft.value?.teams ?? {}));
-const members = computed(() => Object.values(draft.value?.members ?? {}));
+function updateMemberTeams(memberId: string, event: Event) {
+  const select = event.target as HTMLSelectElement;
+  planStore.updateMember(memberId, { teamIds: Array.from(select.selectedOptions, option => option.value) });
+}
 
 function addTeam() {
   const name = newTeamName.value.trim();
-  if (!name || !draft.value)
+  if (!name || !planStore.plan)
     return;
-  addTeamOperation(draft.value, { name }, new Date());
+  planStore.addTeam(name);
   newTeamName.value = "";
-  markDirty();
 }
 
 function removeTeam(teamId: string) {
-  if (!draft.value)
-    return;
-  delete draft.value.teams[teamId];
-  Object.values(draft.value.members).forEach(member => member.teamIds = member.teamIds.filter(id => id !== teamId));
-  markDirty();
+  planStore.deleteTeam(teamId);
 }
 
 function addMember() {
   const name = newMemberName.value.trim();
-  if (!name || !draft.value)
+  if (!name || !planStore.plan)
     return;
-  addMemberOperation(draft.value, { name }, new Date());
+  planStore.addMember({ name });
   newMemberName.value = "";
-  markDirty();
 }
 
 function removeMember(memberId: string) {
-  if (draft.value)
-    delete draft.value.members[memberId];
-  markDirty();
+  planStore.deleteMember(memberId);
 }
 
 function validate() {
   if (!clubName.value.trim() || !season.value.trim())
     return "ui.checkPlanDetails";
-  if (!draft.value || Object.values(draft.value.teams).some(team => !team.name.trim()) || Object.values(draft.value.members).some(member => !member.name.trim()))
+  if (!planStore.plan || planStore.teamsList.some(team => !team.name.trim()) || planStore.membersList.some(member => !member.name.trim()))
     return "ui.teamMemberNamesRequired";
   if (contactEmail.value && (!contactEmail.value.includes("@") || !contactEmail.value.includes(".")))
     return "ui.validEmailRequired";
@@ -101,46 +112,51 @@ function validate() {
 }
 
 async function save() {
+  syncFormToStore();
   const validationError = validate();
-  if (validationError || !planStore.plan || !draft.value) {
+  if (validationError || !planStore.plan) {
     toast.add({ title: "ui.checkChanges", description: validationError || "ui.planUnavailable", color: "error" });
-    return;
+    return false;
   }
-  draft.value.club = { ...draft.value.club, name: clubName.value.trim(), contactEmail: contactEmail.value.trim(), homepage: homepage.value.trim(), lastUpdated: new Date() };
-  draft.value.season = season.value.trim();
-  replaceRoles(draft.value, rolesText.value.split("\n").map((line, index) => {
-    const [name, scope = planStore.roles[index]?.scope ?? "match"] = line.split("|").map(value => value.trim());
-    const previous = planStore.roles[index];
-    return { id: previous?.id ?? `role-${index + 1}`, name: name ?? "", scope: scope === "gameday" ? "gameday" as const : "match" as const, requiredSkillId: previous?.requiredSkillId ?? "" };
-  }).filter(role => Boolean(role.name)), new Date());
-  replaceLocations(draft.value, locationsText.value.split("\n").map((line, index) => {
-    const [name, link] = line.split("|").map(value => value.trim());
-    return { id: planStore.locations[index]?.id ?? `location-${index + 1}`, name: name ?? "", ...(link ? { link } : {}) };
-  }).filter(location => Boolean(location.name)), new Date());
-  Object.values(draft.value.teams).forEach((team) => {
-    team.name = team.name.trim();
-    team.updatedAt = new Date();
-  });
-  Object.values(draft.value.members).forEach((member) => {
-    member.name = member.name.trim();
-    member.updatedAt = new Date();
-  });
-  if (await planStore.savePlan(draft.value)) {
-    isDirty.value = false;
-    planStore.setEditing(false);
+  clubName.value = clubName.value.trim();
+  season.value = season.value.trim();
+  contactEmail.value = contactEmail.value.trim();
+  homepage.value = homepage.value.trim();
+  syncFormToStore();
+  planStore.teamsList.forEach(team => planStore.updateTeam(team.id, team.name.trim()));
+  planStore.membersList.forEach(member => planStore.updateMember(member.id, { name: member.name.trim() }));
+  if (!await planStore.savePlan()) {
+    const description = planStore.error?.startsWith("ui.") ? t(planStore.error) : planStore.error ?? t("ui.couldNotSavePlan");
+    toast.add({ title: t("ui.saveFailed"), description, color: "error" });
+    return false;
   }
-  else {
-    toast.add({ title: "ui.saveFailed", description: planStore.error || "ui.couldNotSavePlan", color: "error" });
-  }
+  return true;
 }
 
-async function reload() {
+async function reloadFromServer() {
   if (!planStore.plan || !planStore.key)
     return;
-  // Buffer SSE updates while the authoritative server reload replaces the draft.
-  planStore.setEditing(true);
-  isDirty.value = false;
   await planStore.loadPlan(planStore.plan.id, planStore.key);
+}
+
+function reload() {
+  if (planStore.isDirty) {
+    isReloadConfirmationOpen.value = true;
+    return;
+  }
+  void reloadFromServer();
+}
+
+async function resolveReload(choice: "save" | "discard" | "stay") {
+  if (choice === "stay") {
+    isReloadConfirmationOpen.value = false;
+    return;
+  }
+  const canReload = await resolveUnsavedPlanChoice(choice, save, () => planStore.discardLocalEdits());
+  if (!canReload)
+    return;
+  isReloadConfirmationOpen.value = false;
+  await reloadFromServer();
 }
 
 async function copyShareUrl() {
@@ -165,7 +181,7 @@ useHead({ title: t("ui.editPlan") });
         {{ $t("ui.planSetup.couldNotLoadPlan") }}
       </h1>
       <p class="text-error-text">
-        {{ planStore.error }}
+        {{ planStore.error.startsWith("ui.") ? $t(planStore.error) : planStore.error }}
       </p>
       <UButton :to="planLink">
         {{ $t("ui.planSetup.returnToPlan") }}
@@ -200,7 +216,7 @@ useHead({ title: t("ui.editPlan") });
         </div>
       </header>
       <div v-if="planStore.error" class="rounded-lg bg-error/10 p-4 text-error-text">
-        {{ planStore.error }}
+        {{ planStore.error.startsWith("ui.") ? $t(planStore.error) : planStore.error }}
       </div>
       <section class="space-y-4 rounded-xl border p-5">
         <h2 class="text-xl font-bold">
@@ -208,16 +224,16 @@ useHead({ title: t("ui.editPlan") });
         </h2>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField :label="$t('ui.clubName')" required>
-            <UInput v-model="clubName" @input="markDirty" />
+            <UInput v-model="clubName" @update:model-value="syncFormToStore" />
           </UFormField>
           <UFormField :label="$t('ui.season')" required>
-            <UInput v-model="season" @input="markDirty" />
+            <UInput v-model="season" @update:model-value="syncFormToStore" />
           </UFormField>
           <UFormField :label="$t('ui.contactEmail')">
-            <UInput v-model="contactEmail" type="email" @input="markDirty" />
+            <UInput v-model="contactEmail" type="email" @update:model-value="syncFormToStore" />
           </UFormField>
           <UFormField :label="$t('ui.homepage')">
-            <UInput v-model="homepage" type="url" @input="markDirty" />
+            <UInput v-model="homepage" type="url" @update:model-value="syncFormToStore" />
           </UFormField>
         </div>
       </section>
@@ -230,12 +246,12 @@ useHead({ title: t("ui.editPlan") });
             {{ $t("ui.planSetup.addTeam") }}
           </UButton>
         </div>
-        <div v-for="team in teams" :key="team.id" class="flex gap-2">
-          <UInput v-model="team.name" :aria-label="$t('ui.teamName')" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeTeam(team.id)">
+        <div v-for="team in planStore.teamsList" :key="team.id" class="flex gap-2">
+          <UInput :model-value="team.name" :aria-label="$t('ui.teamName')" class="grow" @update:model-value="name => planStore.updateTeam(team.id, name)" /><UButton color="error" variant="ghost" @click="removeTeam(team.id)">
             {{ $t("ui.common.remove") }}
           </UButton>
         </div>
-        <p v-if="!teams.length" class="text-sm text-on-surface-variant">
+        <p v-if="!planStore.teamsList.length" class="text-sm text-on-surface-variant">
           {{ $t("ui.planSetup.noTeamsYet") }}
         </p>
       </section>
@@ -248,18 +264,18 @@ useHead({ title: t("ui.editPlan") });
             {{ $t("ui.planSetup.addMember") }}
           </UButton>
         </div>
-        <div v-for="member in members" :key="member.id" class="space-y-2 p-3">
+        <div v-for="member in planStore.membersList" :key="member.id" class="space-y-2 p-3">
           <div class="flex gap-2">
-            <UInput v-model="member.name" :aria-label="$t('ui.memberName')" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
+            <UInput :model-value="member.name" :aria-label="$t('ui.memberName')" class="grow" @update:model-value="name => planStore.updateMember(member.id, { name })" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
               {{ $t("ui.common.remove") }}
             </UButton>
-          </div><select v-model="member.teamIds" multiple :aria-label="$t('ui.memberTeams')" class="w-full rounded-lg border bg-transparent p-2 text-sm" @change="markDirty">
-            <option v-for="team in teams" :key="team.id" :value="team.id">
+          </div><select multiple :aria-label="$t('ui.memberTeams')" class="w-full rounded-lg border bg-transparent p-2 text-sm" @change="updateMemberTeams(member.id, $event)">
+            <option v-for="team in planStore.teamsList" :key="team.id" :value="team.id" :selected="member.teamIds.includes(team.id)">
               {{ team.name }}
             </option>
           </select>
         </div>
-        <p v-if="!members.length" class="text-sm text-on-surface-variant">
+        <p v-if="!planStore.membersList.length" class="text-sm text-on-surface-variant">
           {{ $t("ui.planSetup.noMembersYet") }}
         </p>
       </section>
@@ -268,10 +284,10 @@ useHead({ title: t("ui.editPlan") });
           {{ $t("ui.planSetup.scheduleConfiguration") }}
         </h2>
         <UFormField :label="$t('ui.dutyRoles')">
-          <UTextarea v-model="rolesText" :rows="5" class="w-full" @input="markDirty" />
+          <UTextarea v-model="rolesText" :rows="5" class="w-full" @update:model-value="syncFormToStore" />
         </UFormField>
         <UFormField :label="$t('ui.locations')">
-          <UTextarea v-model="locationsText" :rows="4" class="w-full" @input="markDirty" />
+          <UTextarea v-model="locationsText" :rows="4" class="w-full" @update:model-value="syncFormToStore" />
         </UFormField>
       </section>
       <section v-if="shareUrl" aria-labelledby="share-heading" class="space-y-3 rounded-xl border border-primary/30 p-5">
@@ -291,10 +307,28 @@ useHead({ title: t("ui.editPlan") });
         </p>
       </section>
       <footer class="flex items-center justify-between border-t pt-6">
-        <span class="text-sm text-on-surface-variant">{{ isDirty ? $t("ui.common.saveChanges") : $t("ui.saved") }}</span><UButton variant="outline" :loading="planStore.isLoading" @click="reload">
+        <span class="text-sm text-on-surface-variant">{{ planStore.isDirty ? $t("ui.common.saveChanges") : $t("ui.saved") }}</span><UButton variant="outline" :loading="planStore.isLoading" @click="reload">
           {{ $t("ui.planSetup.reloadFromServer") }}
         </UButton>
       </footer>
     </div>
+    <UModal v-model:open="isReloadConfirmationOpen" :title="$t('ui.unsavedPlanTitle')" :close="false" @update:open="open => !open && resolveReload('stay')">
+      <template #body>
+        <p>{{ $t("ui.unsavedReloadMessage") }}</p>
+      </template>
+      <template #footer>
+        <div role="group" :aria-label="$t('ui.unsavedPlanActions')" class="flex flex-wrap justify-end gap-2">
+          <UButton variant="outline" @click="resolveReload('stay')">
+            {{ $t("ui.stayOnPage") }}
+          </UButton>
+          <UButton color="error" variant="outline" @click="resolveReload('discard')">
+            {{ $t("ui.discardAndReload") }}
+          </UButton>
+          <UButton :loading="planStore.isLoading" @click="resolveReload('save')">
+            {{ $t("ui.saveAndReload") }}
+          </UButton>
+        </div>
+      </template>
+    </UModal>
   </UContainer>
 </template>

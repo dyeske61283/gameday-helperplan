@@ -31,9 +31,9 @@ CRDTs better support offline edits and richer multi-writer collaboration, but re
 - Tests must cover independent edits, same-field edits, delete-versus-edit, stale CAS writes, and explicit resolution.
 - Offline reconciliation, editor identity, and a full collaborative presence/locking protocol are out of scope.
 - SSE fan-out is process-local. Cross-instance live updates require a Deno KV watch or another shared change feed; the storage driver used for plans has no watch hook.
-- Production auto-merge retries re-encrypt the plan. Do not implement that path until the fixed-IV AES-GCM format is replaced with the nonce-safe format tracked in #70.
+- Production auto-merge retries re-encrypt the plan; they rely on the nonce-safe AES-GCM format implemented by #70.
 - The prototype is retained as reference on its `prototype/issue-63-plan-merge` branch; only this decision record is merged to `main`.
 
 ## Implementation State
 
-The client currently defers newer SSE plans while an editor is active, but does not merge concurrent edits or provide user-facing conflict resolution. The schema-aware strategy was evaluated in prototype PR #66 and is implemented by #28 after the nonce-safety prerequisite in #70.
+Implemented by #28: the client tracks a saved baseline, merges independent edits by stable entity IDs, and keeps base/local/remote alternatives visible for conflicts until the user reloads the remote version or keeps local changes and retries. Relationship arrays merge as membership sets; ordered entity arrays preserve one-sided reorders and keep local order otherwise. Dirty reload/navigation flows offer save, discard, or stay. CAS failures refresh the opaque remote blob and use the same merge flow.

@@ -1,5 +1,7 @@
 import type { AutoAssignOptions } from "../utils/helper-assignment";
+import type { PlanMergeConflict } from "../utils/plan-merge";
 import type {
+  Location,
   Member,
   NewPlanMetadata,
   Role,
@@ -17,10 +19,15 @@ import {
   addTeam as addTeamOperation,
   deleteMember as deleteMemberOperation,
   deleteTeam as deleteTeamOperation,
+  replaceLocations,
+  replaceRoles,
   setMatchHelperTeam,
+  updateClub,
   updateMember as updateMemberOperation,
+  updatePlanSeason,
   updateTeam as updateTeamOperation,
 } from "../utils/plan-entities";
+import { mergePlans } from "../utils/plan-merge";
 import { CURRENT_SCHEMA_VERSION, parseSeasonPlan } from "../utils/plan-types";
 
 export const PLAN_RESUME_KEY = "gameday-plan-resume";
@@ -29,6 +36,7 @@ const _FRAGMENT_PREFIX = "key=";
 
 export const usePlanStore = defineStore("plan", () => {
   const plan = ref<SeasonPlan | null>(null);
+  const baselinePlan = ref<SeasonPlan | null>(null);
   const storageRevision = ref(0);
   const key = ref<string | null>(null);
   const readOnly = ref(false);
@@ -36,7 +44,9 @@ export const usePlanStore = defineStore("plan", () => {
   const error = ref<string | null>(null);
   const pendingUpdate = ref<SeasonPlan | null>(null);
   const pendingStorageRevision = ref<number | null>(null);
-  const isEditing = ref(false);
+  const mergeConflicts = ref<PlanMergeConflict[]>([]);
+  const conflictBasePlan = ref<SeasonPlan | null>(null);
+  const savingPlanRevision = ref<number | null>(null);
   const eventSource = ref<EventSource | null>(null);
   let completionTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -70,6 +80,18 @@ export const usePlanStore = defineStore("plan", () => {
 
   const { encryptData, generateKey } = useEncryption();
   const { decryptBlob } = useDecryption();
+  // Sort object keys so content-equivalent rebuilds (for example roles from the setup form) are not dirty.
+  function canonicalize(value: unknown): unknown {
+    if (Array.isArray(value))
+      return value.map(canonicalize);
+    if (value && typeof value === "object" && !(value instanceof Date))
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize((value as Record<string, unknown>)[key])]));
+    return value;
+  }
+  // Generated timestamps alone are not unsaved user edits, so reverting a field restores clean state.
+  const serializePlanContent = (value: SeasonPlan) => JSON.stringify(canonicalize(value), (key, property) => ["updatedAt", "lastUpdated"].includes(key) ? undefined : property);
+  const sameContent = (a: unknown, b: unknown) => JSON.stringify(canonicalize(a)) === JSON.stringify(canonicalize(b));
+  const isDirty = computed(() => !!plan.value && !!baselinePlan.value && serializePlanContent(plan.value) !== serializePlanContent(baselinePlan.value));
 
   // Computed Getters & Domain Views
   const isModifiable = computed(() => !readOnly.value && !!plan.value);
@@ -91,7 +113,9 @@ export const usePlanStore = defineStore("plan", () => {
   function loadExamplePlan(): SeasonPlan {
     const migrated = parseSeasonPlan(examplePlan);
     plan.value = migrated;
+    baselinePlan.value = structuredClone(migrated);
     storageRevision.value = 0;
+    clearPendingUpdate();
     return migrated;
   }
 
@@ -111,8 +135,9 @@ export const usePlanStore = defineStore("plan", () => {
       const loadedPlan = parseSeasonPlan(JSON.parse(decryptedData));
 
       plan.value = loadedPlan;
+      baselinePlan.value = structuredClone(loadedPlan);
       storageRevision.value = response.revision ?? 0;
-      pendingStorageRevision.value = null;
+      clearPendingUpdate();
       resumeState.value = { id, key: decryptionKey };
     }
     catch (err: unknown) {
@@ -141,8 +166,11 @@ export const usePlanStore = defineStore("plan", () => {
 
     eventSource.value = new EventSource(`/api/${id}`);
     completionTimer = setInterval(() => {
+      // System-driven completion is not a user edit, so keep the saved baseline in step.
       if (plan.value)
         completeClosedAssignments(plan.value);
+      if (baselinePlan.value)
+        completeClosedAssignments(baselinePlan.value);
     }, 60_000);
 
     eventSource.value.onmessage = async (event) => {
@@ -168,16 +196,12 @@ export const usePlanStore = defineStore("plan", () => {
         const decryptedData = await decryptBlob(encryptedBlob, decryptionKey);
         const updatedPlan = parseSeasonPlan(JSON.parse(decryptedData));
 
-        if (!plan.value || updatedPlan.rev > plan.value.rev) {
+        if (savingPlanRevision.value !== null && updatedPlan.rev <= savingPlanRevision.value)
+          return;
+        if (!plan.value || updatedPlan.rev > Math.max(plan.value.rev, pendingUpdate.value?.rev ?? 0)) {
           console.warn("Real-time update received: Rev", updatedPlan.rev);
-          if (isEditing.value) {
-            pendingUpdate.value = updatedPlan;
-            pendingStorageRevision.value = update.revision;
-          }
-          else {
-            plan.value = updatedPlan;
-            storageRevision.value = Math.max(storageRevision.value, update.revision);
-          }
+          completeClosedAssignments(updatedPlan);
+          await applyRemotePlan(updatedPlan, update.revision);
         }
       }
       catch (err) {
@@ -190,22 +214,99 @@ export const usePlanStore = defineStore("plan", () => {
     };
   }
 
-  function setEditing(value: boolean) {
-    isEditing.value = value;
-    if (!value) {
-      pendingUpdate.value = null;
-      pendingStorageRevision.value = null;
-    }
-  }
-
-  function applyPendingUpdate() {
-    if (pendingUpdate.value) {
-      plan.value = pendingUpdate.value;
-      storageRevision.value = pendingStorageRevision.value ?? storageRevision.value;
-    }
+  function clearPendingUpdate() {
     pendingUpdate.value = null;
     pendingStorageRevision.value = null;
-    isEditing.value = false;
+    mergeConflicts.value = [];
+    conflictBasePlan.value = null;
+  }
+
+  /**
+   * Merge a remote revision into local state. Returns false when unresolved conflicts remain.
+   * While conflicts are pending, every later remote revision is merged against the original
+   * base so the conflict list and the newest remote alternative are never dropped silently.
+   */
+  function mergeRemotePlan(remote: SeasonPlan, revision: number): boolean {
+    const local = plan.value;
+    const base = baselinePlan.value;
+    if (!local || !base || (!isDirty.value && !mergeConflicts.value.length)) {
+      plan.value = structuredClone(remote);
+      baselinePlan.value = structuredClone(remote);
+      storageRevision.value = Math.max(storageRevision.value, revision);
+      clearPendingUpdate();
+      return true;
+    }
+
+    const mergeBase = mergeConflicts.value.length ? conflictBasePlan.value ?? base : base;
+    const result = mergePlans(toRaw(mergeBase), structuredClone(toRaw(local)), remote);
+    plan.value = result.plan;
+    baselinePlan.value = structuredClone(remote);
+    storageRevision.value = Math.max(storageRevision.value, revision);
+    if (result.conflicts.length) {
+      mergeConflicts.value = result.conflicts;
+      conflictBasePlan.value ??= structuredClone(toRaw(mergeBase));
+      pendingUpdate.value = structuredClone(remote);
+      pendingStorageRevision.value = storageRevision.value;
+      return false;
+    }
+    clearPendingUpdate();
+    return true;
+  }
+
+  async function applyRemotePlan(remote: SeasonPlan, revision: number): Promise<boolean> {
+    if (!mergeRemotePlan(remote, revision))
+      return false;
+    if (isDirty.value)
+      return savePlan();
+    return true;
+  }
+
+  function reloadRemote() {
+    if (!pendingUpdate.value)
+      return;
+    plan.value = structuredClone(toRaw(pendingUpdate.value));
+    baselinePlan.value = structuredClone(toRaw(pendingUpdate.value));
+    storageRevision.value = pendingStorageRevision.value ?? storageRevision.value;
+    clearPendingUpdate();
+    error.value = null;
+  }
+
+  function discardLocalEdits() {
+    if (pendingUpdate.value) {
+      reloadRemote();
+      return;
+    }
+    if (!baselinePlan.value)
+      return;
+    plan.value = structuredClone(toRaw(baselinePlan.value));
+    clearPendingUpdate();
+    error.value = null;
+  }
+
+  async function retryLocal(): Promise<boolean> {
+    if (!pendingUpdate.value)
+      return false;
+    const remote = pendingUpdate.value;
+    const pendingRevision = pendingStorageRevision.value;
+    const previous = {
+      baseline: baselinePlan.value,
+      conflicts: mergeConflicts.value,
+      conflictBase: conflictBasePlan.value,
+      remote,
+      pendingRevision,
+    };
+    storageRevision.value = pendingRevision ?? storageRevision.value;
+    baselinePlan.value = structuredClone(toRaw(remote));
+    clearPendingUpdate();
+    const saved = await savePlan();
+    if (!saved && !pendingUpdate.value) {
+      baselinePlan.value = previous.baseline;
+      mergeConflicts.value = previous.conflicts;
+      conflictBasePlan.value = previous.conflictBase;
+      pendingUpdate.value = previous.remote;
+      pendingStorageRevision.value = previous.pendingRevision;
+    }
+    return saved;
   }
 
   function stopWatching() {
@@ -220,6 +321,10 @@ export const usePlanStore = defineStore("plan", () => {
   }
 
   async function savePlan(draft?: SeasonPlan): Promise<boolean> {
+    if (mergeConflicts.value.length) {
+      error.value = "ui.savePlanConflict";
+      return false;
+    }
     if ((!plan.value && !draft) || !key.value) {
       error.value = "ui.missingPlanKey";
       return false;
@@ -227,38 +332,79 @@ export const usePlanStore = defineStore("plan", () => {
 
     isLoading.value = true;
     error.value = null;
+    let draftApplied = false;
 
-    const livePlan = plan.value;
-    const planToSave = structuredClone(toRaw(draft ?? plan.value!));
     try {
-      completeClosedAssignments(planToSave);
-      planToSave.rev++;
-      planToSave.lastUpdated = new Date();
+      // One retry against the refreshed remote revision; a second CAS failure is surfaced.
+      for (let attempt = 0; ; attempt++) {
+        const livePlan = plan.value;
+        const liveSnapshot = livePlan ? JSON.stringify(toRaw(livePlan)) : null;
+        const planToSave = structuredClone(toRaw(draft ?? plan.value!));
+        const expectedRevision = storageRevision.value;
 
-      const serializedPlan = JSON.stringify(planToSave);
-      const encryptedBlob = await encryptData(serializedPlan, key.value);
+        try {
+          completeClosedAssignments(planToSave);
+          planToSave.rev++;
+          planToSave.lastUpdated = new Date();
 
-      const expectedRevision = storageRevision.value;
-      const response = await $fetch<{ revision?: number }>(`/api/${planToSave.id}`, {
-        method: "POST",
-        body: {
-          blob: encryptedBlob,
-          expectedRevision,
-        },
-      });
+          const serializedPlan = JSON.stringify(planToSave);
+          const encryptedBlob = await encryptData(serializedPlan, key.value);
 
-      storageRevision.value = Math.max(storageRevision.value, response.revision ?? expectedRevision + 1);
-      if (plan.value === livePlan)
-        plan.value = planToSave;
-      pendingUpdate.value = null;
-      pendingStorageRevision.value = null;
-      resumeState.value = { id: planToSave.id, key: key.value };
-      return true;
+          savingPlanRevision.value = planToSave.rev;
+          const response = await $fetch<{ revision?: number }>(`/api/${planToSave.id}`, {
+            method: "POST",
+            body: {
+              blob: encryptedBlob,
+              expectedRevision,
+            },
+          });
+
+          storageRevision.value = Math.max(storageRevision.value, response.revision ?? expectedRevision + 1);
+          baselinePlan.value = structuredClone(planToSave);
+          if (plan.value === livePlan && JSON.stringify(toRaw(plan.value)) === liveSnapshot)
+            plan.value = planToSave;
+          if (plan.value === planToSave || !isDirty.value)
+            clearPendingUpdate();
+          resumeState.value = { id: planToSave.id, key: key.value };
+          return true;
+        }
+        catch (err: unknown) {
+          if (draft && !draftApplied && plan.value === livePlan) {
+            plan.value = structuredClone(toRaw(draft));
+            draftApplied = true;
+          }
+          const status = (err as { status?: number; statusCode?: number; data?: { statusCode?: number } } | null)?.statusCode
+            ?? (err as { status?: number } | null)?.status
+            ?? (err as { data?: { statusCode?: number } } | null)?.data?.statusCode;
+          if (status !== 409 || attempt > 0)
+            throw err;
+
+          const response = await $fetch<{ blob: string; revision?: number }>(`/api/${planToSave.id}`);
+          const latest = parseSeasonPlan(JSON.parse(await decryptBlob(response.blob, key.value)));
+          completeClosedAssignments(latest);
+          mergeRemotePlan(latest, response.revision ?? storageRevision.value);
+          if (mergeConflicts.value.length) {
+            error.value = "ui.savePlanConflict";
+            return false;
+          }
+          // A supplied draft that was replaced by newer local state must not be reported
+          // as saved, nor overwrite those newer edits on a blind retry.
+          if (draft && !draftApplied) {
+            error.value = "ui.savePlanConflict";
+            return false;
+          }
+          if (!isDirty.value) {
+            error.value = null;
+            return true;
+          }
+        }
+        finally {
+          savingPlanRevision.value = null;
+        }
+      }
     }
     catch (err: unknown) {
-      if (err instanceof Error) {
-        error.value = err.message || "ui.savePlanFailed";
-      }
+      error.value = err instanceof Error ? err.message || "ui.savePlanFailed" : "ui.savePlanFailed";
       console.error("Error saving plan:", err);
       return false;
     }
@@ -320,6 +466,35 @@ export const usePlanStore = defineStore("plan", () => {
         ],
       },
     };
+    baselinePlan.value = structuredClone(toRaw(plan.value));
+    clearPendingUpdate();
+  }
+
+  function updatePlanSetup(fields: {
+    clubName: string;
+    season: string;
+    contactEmail: string;
+    homepage: string;
+    roles: Role[];
+    locations: Location[];
+  }) {
+    if (!plan.value)
+      return;
+    const now = new Date();
+    // The form can be mid-edit, so only hand valid values to the domain operations.
+    if (fields.clubName.trim()) {
+      updateClub(plan.value, {
+        name: fields.clubName,
+        contactEmail: fields.contactEmail,
+        homepage: fields.homepage,
+      }, now);
+    }
+    if (fields.season.trim())
+      updatePlanSeason(plan.value, fields.season, now);
+    if (!sameContent(plan.value.config.roles, fields.roles))
+      replaceRoles(plan.value, fields.roles, now);
+    if (!sameContent(plan.value.config.locations, fields.locations))
+      replaceLocations(plan.value, fields.locations, now);
   }
 
   function configureRoles(names: string[], scopes: Role["scope"][]) {
@@ -503,6 +678,8 @@ export const usePlanStore = defineStore("plan", () => {
     isLoading,
     error,
     pendingUpdate,
+    mergeConflicts,
+    isDirty,
     isModifiable,
     teams,
     members,
@@ -517,10 +694,12 @@ export const usePlanStore = defineStore("plan", () => {
     loadPlan,
     watchPlan,
     stopWatching,
-    setEditing,
-    applyPendingUpdate,
+    reloadRemote,
+    discardLocalEdits,
+    retryLocal,
     savePlan,
     createNewPlan,
+    updatePlanSetup,
     addTeam,
     updateTeam,
     deleteTeam,
