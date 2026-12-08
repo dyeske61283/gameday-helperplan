@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
     </section>
     <div v-else-if="planStore.isDirty" role="status" aria-live="polite" class="mx-auto mt-3 flex w-full max-w-5xl items-center justify-between gap-3 px-4 text-sm text-warning">
       <span>{{ $t("ui.unsavedPlanEdits") }}</span>
-      <UButton v-if="planStore.error" size="xs" variant="outline" :loading="planStore.isLoading" @click="() => planStore.savePlan()">
+      <UButton v-if="planStore.error" size="sm" variant="outline" :loading="planStore.isLoading" @click="() => planStore.savePlan()">
         {{ $t("ui.retrySave") }}
       </UButton>
     </div>
