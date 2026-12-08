@@ -109,4 +109,85 @@ describe("schedule conflict detector", () => {
     expect(conflicts.slot_youth_tk).toBeDefined();
     expect(conflicts.slot_youth_tk?.type).toBe("player_overlap");
   });
+
+  it("flags a playing member whose warmup starts inside the target window", () => {
+    // Target ends 11:30; the player's match starts 11:45 but warmup starts 11:15.
+    const plan: SeasonPlan = {
+      ...basePlan,
+      matches: {
+        ...basePlan.matches,
+        match_later: {
+          id: "match_later",
+          time: new Date("2026-10-15T11:45:00.000Z"),
+          homeTeamId: "team_herren1",
+          awayTeamName: "Gast D",
+          slots: [],
+          updatedAt: new Date(),
+        },
+      },
+    };
+    const targetMatch = {
+      ...basePlan.matches.match_youth!,
+      id: "match_target",
+      time: new Date("2026-10-15T10:00:00.000Z"),
+      slots: [],
+    };
+
+    const conflict = checkMemberConflict(plan, "m_alex", targetMatch);
+
+    expect(conflict?.type).toBe("player_overlap");
+    expect(conflict?.conflictingMatchId).toBe("match_later");
+  });
+
+  it("does not report a conflict for a duty ending exactly when the target match starts", () => {
+    const plan: SeasonPlan = {
+      ...basePlan,
+      members: {
+        ...basePlan.members,
+        m_neutral: { id: "m_neutral", name: "Guest Volunteer", teamIds: [], skillIds: [], isManual: true, updatedAt: new Date() },
+      },
+      matches: {
+        target: {
+          id: "target",
+          time: new Date("2026-10-15T14:00:00.000Z"),
+          homeTeamId: "team_damen1",
+          awayTeamName: "Gast",
+          slots: [],
+          updatedAt: new Date(),
+        },
+        earlier: {
+          id: "earlier",
+          time: new Date("2026-10-15T12:30:00.000Z"),
+          homeTeamId: "team_damen1",
+          awayTeamName: "Gast",
+          slots: [{ id: "earlier-slot", roleId: "timekeeper", assignedMemberId: "m_neutral", assignmentStatus: "ASSIGNED", updatedAt: new Date() }],
+          updatedAt: new Date(),
+        },
+      },
+    };
+
+    expect(checkMemberConflict(plan, "m_neutral", plan.matches.target!)).toBeNull();
+  });
+
+  it("reports no conflicts for a cleanly assigned match", () => {
+    const plan: SeasonPlan = {
+      ...basePlan,
+      members: {
+        ...basePlan.members,
+        m_neutral: { id: "m_neutral", name: "Guest Volunteer", teamIds: [], skillIds: [], isManual: true, updatedAt: new Date() },
+      },
+      matches: {
+        clean: {
+          id: "clean",
+          time: new Date("2026-10-15T09:00:00.000Z"),
+          homeTeamId: "team_damen1",
+          awayTeamName: "Gast",
+          slots: [{ id: "clean-slot", roleId: "timekeeper", assignedMemberId: "m_neutral", assignmentStatus: "ASSIGNED", updatedAt: new Date() }],
+          updatedAt: new Date(),
+        },
+      },
+    };
+
+    expect(getMatchConflicts(plan, plan.matches.clean!)).toEqual({});
+  });
 });

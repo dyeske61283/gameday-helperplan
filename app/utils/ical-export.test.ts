@@ -96,6 +96,52 @@ describe("iCal Calendar Export", () => {
     expect(ics).toContain("DESCRIPTION:Line 1\\nLine 2 with \\\\backslash");
   });
 
+  it("escapes CRLF as a literal newline without a stray carriage return", () => {
+    const ics = generateICS([
+      {
+        uid: "crlf@test",
+        title: "Line 1\r\nLine 2",
+        startDate: new Date("2026-10-15T14:00:00Z"),
+        endDate: new Date("2026-10-15T15:30:00Z"),
+      },
+    ]);
+
+    expect(ics).toContain("SUMMARY:Line 1\\nLine 2");
+  });
+
+  it("ends match duty events 90 minutes after kickoff", () => {
+    const plan: SeasonPlan = {
+      id: "test-plan",
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      rev: 1,
+      season: "2025/2026",
+      club: { id: "c1", name: "TSV Muster", contactEmail: "", homepage: "", lastUpdated: new Date() },
+      lastUpdated: new Date(),
+      skills: {},
+      teams: { home: { id: "home", name: "Home", isManual: true, updatedAt: new Date() } },
+      config: { roles: [{ id: "timekeeper", name: "Timekeeper", scope: "match" }], locations: [] },
+      members: {
+        m1: { id: "m1", name: "Erika Muster", teamIds: [], skillIds: [], isManual: true, updatedAt: new Date() },
+      },
+      gamedays: {},
+      matches: {
+        m1: {
+          id: "m1",
+          time: new Date("2026-10-15T14:00:00.000Z"),
+          homeTeamId: "home",
+          awayTeamName: "Away",
+          slots: [{ id: "slot-1", roleId: "timekeeper", assignedMemberId: "m1", assignmentStatus: "ASSIGNED", updatedAt: new Date() }],
+          updatedAt: new Date(),
+        },
+      },
+    };
+
+    const ics = generateMemberICal(plan, "m1");
+
+    expect(ics).toContain("DTSTART:20261015T140000Z");
+    expect(ics).toContain("DTEND:20261015T153000Z");
+  });
+
   it("returns empty calendar when member is not found", () => {
     const plan = examplePlan as unknown as SeasonPlan;
     const ics = generateMemberICal(plan, "non-existent-member-id");

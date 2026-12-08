@@ -260,4 +260,70 @@ describe("assign helpers to slots with restrictions and reducing assignment coun
     expect(slot.assignmentStatus).toBe("OPEN");
     expect(slot.assignedMemberId).toBeNull();
   });
+
+  it("completes assignments at the gameday closing instant", () => {
+    const plan = createTestPlan();
+    const slot = plan.matches.m_target!.slots[0]!;
+    slot.assignedMemberId = "m_alice";
+    slot.assignmentStatus = "ASSIGNED";
+    plan.gamedays.g1 = {
+      id: "g1",
+      date: "2026-10-15",
+      locationId: "hall",
+      matchIds: ["m_target"],
+      slots: [],
+      closingTime: "18:00:00",
+      updatedAt: new Date(),
+    };
+
+    expect(completeClosedAssignments(plan, new Date("2026-10-15T18:00:00"))).toBe(1);
+    expect(slot.assignmentStatus).toBe("COMPLETED");
+  });
+
+  it("ignores cancelled duties when counting member workload", () => {
+    const plan = createTestPlan();
+    plan.matches.m_target!.slots[0]!.assignedMemberId = "m_alice";
+    plan.matches.m_target!.slots[0]!.assignmentStatus = "CANCELLED";
+    plan.gamedays.g1 = {
+      id: "g1",
+      date: "2026-10-15",
+      locationId: "hall",
+      matchIds: [],
+      slots: [{ id: "gd-cancelled", roleId: "kiosk", assignedMemberId: "m_bob", assignmentStatus: "CANCELLED", updatedAt: new Date() }],
+      updatedAt: new Date(),
+    };
+
+    const counts = getMemberDutyCounts(plan);
+
+    expect(counts.get("m_alice")).toBe(0);
+    expect(counts.get("m_bob")).toBe(0);
+  });
+
+  it("clears the check-in flag when a duty is unassigned", () => {
+    const plan = createTestPlan();
+    const now = new Date("2026-10-25T12:00:00.000Z");
+    const ref = { scope: "match" as const, parentId: "m_target", dutyId: "slot_ref" };
+    assignDuty(plan, ref, "m_alice", now);
+    const slot = plan.matches.m_target!.slots[0]!;
+    slot.checkedIn = true;
+
+    unassignDuty(plan, ref, now);
+
+    expect(slot.checkedIn).toBe(false);
+  });
+
+  it("falls back to club-wide members for skill-free duties when the helper team is exhausted", () => {
+    const plan = createTestPlan();
+    // Leave only Alice and Bob in the helper team, then book both of them on this match.
+    plan.members.m_charlie!.teamIds = [];
+    plan.matches.m_target!.slots.unshift(
+      { id: "taken-1", roleId: "kiosk", assignedMemberId: "m_alice", assignmentStatus: "ASSIGNED", updatedAt: new Date() },
+      { id: "taken-2", roleId: "kiosk", assignedMemberId: "m_bob", assignmentStatus: "ASSIGNED", updatedAt: new Date() },
+    );
+
+    autoAssignMatchDuties(plan, "m_target");
+
+    const kioskSlot = plan.matches.m_target!.slots.find(s => s.id === "slot_kiosk");
+    expect(kioskSlot?.assignedMemberId).toBe("m_charlie");
+  });
 });

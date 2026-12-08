@@ -77,6 +77,7 @@ describe("usePlanStore", () => {
     draft.club.name = "Edited";
 
     await expect(store.savePlan(draft)).resolves.toBe(true);
+    expect(JSON.parse(savedBlob).rev).toBe(2);
     expect(store.plan).not.toBeNull();
     expect(store.plan!.club.name).toBe("Edited");
     await store.loadPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key");
@@ -517,5 +518,56 @@ describe("usePlanStore", () => {
       expect(loadedPlan.matches.m1?.slots[0]?.assignmentStatus).toBe("ASSIGNED");
       vi.unstubAllGlobals();
     });
+  });
+
+  it("does not overwrite a newer plan that arrives while save is in flight", async () => {
+    let resolveSave: ((value: { revision: number }) => void) | undefined;
+    vi.stubGlobal("$fetch", vi.fn((_url: string, options?: { method?: string }) => {
+      if (options?.method === "POST")
+        return new Promise<{ revision: number }>((resolve) => { resolveSave = resolve; });
+      return Promise.resolve({});
+    }));
+    const store = usePlanStore();
+    store.createNewPlan("plan-id", "test-key", { clubName: "Original", season: "2026/2027" });
+    const draft = structuredClone(toRaw(store.plan!));
+    draft.club.name = "Stale draft";
+
+    const saving = store.savePlan(draft);
+    await vi.waitFor(() => expect(resolveSave).toBeDefined());
+    const newerPlan = structuredClone(toRaw(store.plan!));
+    newerPlan.club.name = "Newer remote";
+    newerPlan.rev = 5;
+    store.plan = newerPlan;
+    resolveSave!({ revision: 2 });
+
+    await expect(saving).resolves.toBe(true);
+    expect(store.plan!.club.name).toBe("Newer remote");
+    vi.unstubAllGlobals();
+  });
+
+  it("drops a deferred SSE update once a save succeeds", async () => {
+    let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
+    vi.stubGlobal("EventSource", class {
+      constructor() {
+        return source = { onmessage: undefined, close() {} };
+      }
+    });
+    vi.stubGlobal("$fetch", vi.fn(async () => ({ revision: 2 })));
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
+    store.setEditing(true);
+    store.watchPlan();
+    const update = structuredClone(toRaw(store.plan!));
+    update.rev = 2;
+    update.club.name = "Remote edit";
+    await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(update), revision: 2 }) } as MessageEvent);
+    expect(store.pendingUpdate?.club.name).toBe("Remote edit");
+
+    await expect(store.savePlan()).resolves.toBe(true);
+
+    expect(store.pendingUpdate).toBeNull();
+    expect(store.plan?.club.name).toBe("Original");
+    store.stopWatching();
+    vi.unstubAllGlobals();
   });
 });
