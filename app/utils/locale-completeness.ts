@@ -12,18 +12,11 @@ function pathForChild(parent: string, child: string | number) {
 }
 
 function collectPaths(value: LocaleValue, prefix = ""): string[] {
-  if (Array.isArray(value)) {
-    return value.length === 0
-      ? []
-      : value.flatMap((entry, index) => collectPaths(entry as LocaleValue, pathForChild(prefix, index)));
-  }
+  if (Array.isArray(value))
+    return value.flatMap((entry, index) => collectPaths(entry as LocaleValue, pathForChild(prefix, index)));
 
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value);
-    return entries.length === 0
-      ? []
-      : entries.flatMap(([key, entry]) => collectPaths(entry as LocaleValue, pathForChild(prefix, key)));
-  }
+  if (value !== null && typeof value === "object")
+    return Object.entries(value).flatMap(([key, entry]) => collectPaths(entry as LocaleValue, pathForChild(prefix, key)));
 
   return [prefix];
 }

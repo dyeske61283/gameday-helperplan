@@ -25,4 +25,11 @@ describe("buildCalendarLayout", () => {
     expect(result.months).toEqual([]);
     expect(result.invalid.map(day => day.id)).toEqual(["bad", "also-bad"]);
   });
+
+  it("aligns each month grid with the weekday of the first", () => {
+    // 2026-11-01 is a Sunday, 2026-12-01 is a Tuesday.
+    const result = buildCalendarLayout([gameday("november", "2026-11-07"), gameday("december", "2026-12-01")]);
+
+    expect(result.months.map(month => month.leadingEmptyDays)).toEqual([0, 2]);
+  });
 });

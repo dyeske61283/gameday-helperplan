@@ -198,4 +198,44 @@ describe("plan entity operations", () => {
       "Gameday gameday-1 references missing match missing-match",
     ]);
   });
+
+  it("reports a match pointing at a missing helper team", () => {
+    const plan = fixture();
+    plan.matches["match-1"]!.helperTeamId = "deleted-team";
+
+    expect(validatePlanReferences(plan)).toContain("Match match-1 references missing helper team deleted-team");
+  });
+
+  it("refuses to delete a member who still holds a gameday duty", () => {
+    const plan = fixture();
+    plan.matches["match-1"]!.slots[1]!.assignedMemberId = null;
+    plan.matches["match-1"]!.slots[1]!.assignmentStatus = "OPEN";
+
+    expectDomainError(() => deleteMember(plan, "eligible"), "REFERENCE_CONFLICT", "gameday-1/gameday-slot-1");
+  });
+
+  it("refuses to delete a team used only as a match helper team", () => {
+    const plan = fixture();
+    const helperTeam = addTeam(plan, { name: "Helper only" }, now);
+    plan.matches["match-1"]!.helperTeamId = helperTeam.id;
+
+    expectDomainError(() => deleteTeam(plan, helperTeam.id), "REFERENCE_CONFLICT", "helperTeamId");
+  });
+
+  it("refuses to edit an occupied duty", () => {
+    const plan = fixture();
+
+    expectDomainError(
+      () => updateDuty(plan, "match", "match-1", "match-slot-assigned", { roleId: "timekeeper" }, now),
+      "INVALID_STATE",
+      "unassign it first",
+    );
+  });
+
+  it("rejects out-of-range gameday times", () => {
+    const plan = fixture();
+
+    expectDomainError(() => addGameday(plan, { date: "2026-11-01", locationId: "location-1", openingTime: "24:00" }, now), "VALIDATION", "HH:MM");
+    expectDomainError(() => updateGameday(plan, "gameday-1", { closingTime: "12:60" }, now), "VALIDATION", "HH:MM");
+  });
 });
