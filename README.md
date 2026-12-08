@@ -27,7 +27,7 @@ The current prototype keeps the flow deliberately smaller:
 4. Claim eligible open duties immediately.
 5. Share the plan using `/plans/<planId>#key=<key>`.
 
-Authentication, admin authorization, swaps, nuLiga import, and automated assignment are deferred. See `CONTEXT.md` and `docs/adr/` for the current rules.
+Authentication, admin authorization, swaps, nuLiga import, and automated assignment are deferred. See `CONTEXT.md` and `docs/adr/` for the current rules. See [docs/product/roadmap.md](docs/product/roadmap.md) for the agreed delivery order and open work.
 
 Look at the
 [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to
