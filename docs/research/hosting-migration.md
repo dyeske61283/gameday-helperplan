@@ -52,10 +52,10 @@ fixed end date, so hosting is no longer an optional research question.
 
 | Service         | Free allowance                                                                                             | Implication here                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Workers         | 100,000 requests/day; 10 ms CPU/invocation; 128 MB memory; 50 subrequests/request. Static assets are free.  | SSR and API calls consume the request and CPU budget; large-plan parsing or SSR can hit CPU/memory first.         |
-| D1              | 5M rows read/day; 100,000 rows written/day; 5 GB/account; 2 MB per row; 50 queries per invocation.          | Chunk rows fit. A transaction can update manifest and chunks atomically and enforce CAS.                         |
-| Workers KV      | 100,000 reads/day; 1,000 writes/day; 1 GB; 25 MiB/value; eventual consistency; no atomic multi-key writes.  | Rejected for plan storage: stale reads can accept a save that must return 409, and chunk+manifest is not atomic. |
-| Durable Objects | 100,000 requests/day; 13,000 GB-s/day; 5 GB SQLite/account; 5M reads and 100,000 writes/day.               | Per-plan coordination/fan-out is possible, but it adds a stateful component and separate quotas.                |
+| Workers         | 100,000 requests/day; 10 ms CPU/invocation; 128 MB memory; 50 subrequests/request. Static assets are free. | SSR and API calls consume the request and CPU budget; large-plan parsing or SSR can hit CPU/memory first.        |
+| D1              | 5M rows read/day; 100,000 rows written/day; 5 GB/account; 2 MB per row; 50 queries per invocation.         | Chunk rows fit. A transaction can update manifest and chunks atomically and enforce CAS.                         |
+| Workers KV      | 100,000 reads/day; 1,000 writes/day; 1 GB; 25 MiB/value; eventual consistency; no atomic multi-key writes. | Rejected for plan storage: stale reads can accept a save that must return 409, and chunk+manifest is not atomic. |
+| Durable Objects | 100,000 requests/day; 13,000 GB-s/day; 5 GB SQLite/account; 5M reads and 100,000 writes/day.               | Per-plan coordination/fan-out is possible, but it adds a stateful component and separate quotas.                 |
 
 ## Live Updates Today
 
