@@ -95,6 +95,11 @@ function normalizeTime(value: string | null | undefined, label: string): string 
   return `${match[1]}:${match[2]}:${match[3] ?? "00"}`;
 }
 
+function validateOpeningHours(openingTime?: string, closingTime?: string): void {
+  if (openingTime && closingTime && closingTime <= openingTime)
+    fail("VALIDATION", "closing time must be after opening time");
+}
+
 function validateDate(value: string): string {
   const date = value.trim();
   if (!isIsoDate(date))
@@ -501,6 +506,7 @@ export function addGameday(plan: SeasonPlan, input: {
   const closingTime = normalizeTime(input.closingTime, "closing time");
   if (closingTime)
     gameday.closingTime = closingTime;
+  validateOpeningHours(gameday.openingTime, gameday.closingTime);
   const notes = normalizeOptionalText(input.notes);
   if (notes)
     gameday.notes = notes;
@@ -538,6 +544,8 @@ export function updateGameday(plan: SeasonPlan, gamedayId: string, patch: {
     else
       delete gameday.closingTime;
   }
+  if (patch.openingTime !== undefined || patch.closingTime !== undefined)
+    validateOpeningHours(gameday.openingTime, gameday.closingTime);
   if (patch.notes !== undefined) {
     const notes = normalizeOptionalText(patch.notes);
     if (notes)

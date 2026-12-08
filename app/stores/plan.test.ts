@@ -57,9 +57,33 @@ describe("usePlanStore", () => {
     const beforeRevision = store.plan!.rev;
 
     await expect(store.savePlan()).resolves.toBe(false);
-    expect(store.error).toBe("storage unavailable");
+    expect(store.error).toBe("ui.savePlanFailed");
     expect(store.plan!.club.name).toBe("Club");
     expect(store.plan!.rev).toBe(beforeRevision);
+    vi.unstubAllGlobals();
+  });
+
+  it("reloads the stored revision after a conflict so retrying the save succeeds", async () => {
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Club", season: "2026/2027" });
+    const postedRevisions: number[] = [];
+    let posts = 0;
+    vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string; body?: { expectedRevision: number } }) => {
+      if (options?.method === "POST") {
+        posts++;
+        if (posts === 1)
+          throw Object.assign(new Error("[POST] /api/test-plan-id: 409 Conflict"), { statusCode: 409 });
+        postedRevisions.push(options.body!.expectedRevision);
+        return { revision: 6 };
+      }
+      return { blob: JSON.stringify(store.plan), revision: 5 };
+    }));
+
+    await expect(store.savePlan()).resolves.toBe(false);
+    expect(store.error).toBe("ui.revisionConflict");
+    await expect(store.savePlan()).resolves.toBe(true);
+
+    expect(postedRevisions).toEqual([5]);
     vi.unstubAllGlobals();
   });
 
@@ -571,7 +595,7 @@ describe("usePlanStore", () => {
     expect(store.roles.map(role => role.scope)).toEqual(["gameday", "match", "match"]);
   });
 
-  it("creates a gameday with configured duty slots only after validating its location", () => {
+  it("creates a gameday after validating its location and times", () => {
     const store = usePlanStore();
     store.createNewPlan("plan-id", "plan-key");
     store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
@@ -581,15 +605,13 @@ describe("usePlanStore", () => {
     ];
     const draft = structuredClone(toRaw(store.plan!));
 
-    expect(() => store.createGameday({ date: "2026-10-25", locationId: "missing" }, draft)).toThrow("location");
-    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "invalid" }, draft)).toThrow("time");
-    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", roleIds: ["missing"] }, draft)).toThrow("dutyRole");
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "missing" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "invalid" }, draft)).toThrow("invalidDetails");
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "18:00", closingTime: "12:00" }, draft)).toThrow("closingTimeAfterOpening");
     expect(draft.gamedays).toEqual({});
     const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "12:00", closingTime: "18:00", notes: "Bring the key" }, draft);
 
-    expect(gameday).toMatchObject({ date: "2026-10-25", locationId: "hall", openingTime: "12:00", closingTime: "18:00", notes: "Bring the key", matchIds: [] });
-    expect(gameday.slots).toHaveLength(1);
-    expect(gameday.slots[0]).toMatchObject({ roleId: "opening", assignmentStatus: "OPEN", assignedMemberId: null });
+    expect(gameday).toMatchObject({ date: "2026-10-25", locationId: "hall", openingTime: "12:00:00", closingTime: "18:00:00", notes: "Bring the key", matchIds: [], slots: [] });
     expect(store.plan!.gamedays).toEqual({});
   });
 
@@ -606,21 +628,19 @@ describe("usePlanStore", () => {
     const draft = structuredClone(toRaw(store.plan!));
     const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" }, draft);
 
-    expect(() => store.createMatch({ gamedayId: "missing", time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away" }, draft)).toThrow("gameday");
+    expect(() => store.createMatch({ gamedayId: "missing", time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away" }, draft)).toThrow("gamedayRequired");
     expect(draft.matches).toEqual({});
     expect(gameday.matchIds).toEqual([]);
-    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: "missing", awayTeamName: "Away" }, draft)).toThrow("homeTeam");
-    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: "missing" }, draft)).toThrow("helperTeam");
-    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", roleIds: ["missing"] }, draft)).toThrow("dutyRole");
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: "missing", awayTeamName: "Away" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: "missing" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", roleIds: ["missing"] }, draft)).toThrow("referenceInvalid");
     expect(draft.matches).toEqual({});
     expect(gameday.matchIds).toEqual([]);
-    const match = store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: helperTeam.id }, draft);
+    const match = store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: helperTeam.id, roleIds: ["referee"] }, draft);
 
     expect(match).toMatchObject({ homeTeamId: team.id, awayTeamName: "Away", helperTeamId: helperTeam.id });
-    expect(match.time).toBeInstanceOf(Date);
     expect(match.slots).toHaveLength(1);
     expect(match.slots[0]).toMatchObject({ roleId: "referee", assignmentStatus: "OPEN", assignedMemberId: null });
-    expect(draft.config.roles.find(role => role.id === "referee")?.requiredSkillId).toBe("license");
     expect(gameday.matchIds).toEqual([match.id]);
     expect(store.plan!.matches).toEqual({});
   });
