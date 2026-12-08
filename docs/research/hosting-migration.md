@@ -1,7 +1,7 @@
 # Hosting Migration Evidence
 
 Checked 2026-12-08. This note is the evidence base for
-[ADR 0011](../adr/0011-host-on-cloudflare-workers.md). It records constraints,
+[ADR 0011](../adr/0011-hosting-platform.md). It records constraints,
 current behavior and limits; execution steps belong in migration issues.
 
 ## Decision Context
@@ -65,8 +65,30 @@ per-plan Durable Object (SSE or WebSocket fan-out) or client polling. A
 Durable Object preserves push semantics at the cost of a stateful component;
 polling is smaller but regresses latency and server load.
 
+## Platform Selection Guardrails
+
+The migration is not committed to Cloudflare until these are compared on paper
+and, for the leading candidates, in a small proof of concept:
+
+- Cost: free tier first, then predictable paid cost including storage, egress,
+  realtime and CI.
+- Operations: managed components, deploy/rollback, logs/metrics and backups.
+- Stack standardness: standard HTTP/SSE or WebSocket, transactional storage,
+  local development parity and portability.
+- Agent operability: CLI/API-first, non-interactive deploys, configuration in
+  the repository, machine-readable errors and accessible logs.
+- Required capabilities: CAS plus atomic manifest/chunk writes, live updates,
+  SSR/API, secrets, custom domain and data migration.
+- Migration effort and the April 2027 deadline.
+
+Candidates to evaluate: Cloudflare Workers + D1 + Durable Objects, Fly.io +
+managed Postgres or volume, Vercel or Netlify + managed database,
+Render/Railway, and self-hosting. Add verified limits and pricing for each
+before deciding.
+
 ## Open Decisions for ADR 0011
 
+- Platform choice: Cloudflare, Fly.io or another candidate above.
 - D1 schema for manifest/chunk rows and the CAS transaction.
 - Durable Object versus polling for live updates.
 - Whether the 48 KiB chunking survives on D1.
