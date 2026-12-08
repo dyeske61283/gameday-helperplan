@@ -83,7 +83,7 @@ function matchLink(matchId: string) {
         </div>
         <div class="flex items-center gap-2 text-xs text-on-surface-variant mt-1">
           <span v-if="location" class="flex items-center gap-1">
-            <UIcon name="i-lucide-map-pin" class="w-3.5 h-3.5 text-secondary" />
+            <UIcon name="i-lucide-map-pin" class="w-3.5 h-3.5 text-secondary-text" />
             <a
               v-if="location.link"
               :href="location.link"
@@ -100,7 +100,7 @@ function matchLink(matchId: string) {
           </span>
         </div>
       </div>
-      <UBadge variant="soft" color="primary" size="sm">
+      <UBadge variant="soft" color="primary" size="md">
         {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
       </UBadge>
     </div>
@@ -120,7 +120,7 @@ function matchLink(matchId: string) {
             </div>
             <div class="font-bold text-on-surface">
               <span>{{ teams[match.homeTeamId]?.name || match.homeTeamId }}</span>
-              <span class="mx-2 text-neutral-400 font-normal">{{ $t("ui.common.versus") }}</span>
+              <span class="mx-2 text-on-surface-muted font-normal">{{ $t("ui.common.versus") }}</span>
               <span class="text-neutral-600 dark:text-neutral-300">{{ match.awayTeamName }}</span>
             </div>
           </NuxtLink>
@@ -140,18 +140,18 @@ function matchLink(matchId: string) {
           <div
             v-for="slot in match.slots"
             :key="slot.id"
-            class="flex items-center justify-between p-2.5 rounded-lg border text-xs transition-colors"
+            class="flex items-center justify-between gap-2 p-2.5 rounded-md text-xs transition-colors"
             :class="[
               isAssigned(slot)
-                ? 'bg-surface-container-lowest border-neutral-200 dark:border-neutral-800'
-                : 'bg-amber-500/5 border-amber-500/20 text-amber-700 dark:text-amber-400',
+                ? 'bg-transparent'
+                : 'bg-amber-500/5 text-amber-800 dark:text-amber-400',
               filterMemberId && slot.assignedMemberId === filterMemberId
                 ? 'ring-2 ring-primary ring-offset-1'
                 : '',
             ]"
           >
             <div class="space-y-0.5 overflow-hidden pr-2">
-              <span class="font-semibold block text-neutral-500 dark:text-neutral-400 text-[10px] uppercase tracking-wider">
+              <span class="font-semibold block text-on-surface-muted text-xs uppercase tracking-wider">
                 {{ getRoleName(slot.roleId) }}
               </span>
               <span
@@ -164,10 +164,10 @@ function matchLink(matchId: string) {
 
             <!-- Assignment status -->
             <div class="shrink-0">
-              <UBadge v-if="!isAssigned(slot)" size="xs" color="warning" variant="subtle">
+              <UBadge v-if="!isAssigned(slot)" size="md" color="warning" variant="subtle">
                 {{ t("dashboard.needed") }}
               </UBadge>
-              <UBadge v-if="isAssigned(slot)" size="xs" color="success" variant="subtle">
+              <UBadge v-if="isAssigned(slot)" size="md" color="success" variant="subtle">
                 {{ $t("ui.common.assigned") }}
               </UBadge>
             </div>

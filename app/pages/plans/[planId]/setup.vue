@@ -164,7 +164,7 @@ useHead({ title: t("ui.editPlan") });
       <h1 class="text-2xl font-bold">
         {{ $t("ui.planSetup.couldNotLoadPlan") }}
       </h1>
-      <p class="text-error">
+      <p class="text-error-text">
         {{ planStore.error }}
       </p>
       <UButton :to="planLink">
@@ -199,7 +199,7 @@ useHead({ title: t("ui.editPlan") });
           </UButton>
         </div>
       </header>
-      <div v-if="planStore.error" class="rounded-lg bg-error/10 p-4 text-error">
+      <div v-if="planStore.error" class="rounded-lg bg-error/10 p-4 text-error-text">
         {{ planStore.error }}
       </div>
       <section class="space-y-4 rounded-xl border p-5">
@@ -248,7 +248,7 @@ useHead({ title: t("ui.editPlan") });
             {{ $t("ui.planSetup.addMember") }}
           </UButton>
         </div>
-        <div v-for="member in members" :key="member.id" class="space-y-2 rounded-lg border p-3">
+        <div v-for="member in members" :key="member.id" class="space-y-2 p-3">
           <div class="flex gap-2">
             <UInput v-model="member.name" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
               {{ $t("ui.common.remove") }}
@@ -286,7 +286,7 @@ useHead({ title: t("ui.editPlan") });
         <p v-if="shareState === 'copied'" role="status" class="text-sm text-success">
           {{ $t("ui.common.shareCopied") }}
         </p>
-        <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error">
+        <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error-text">
           {{ $t("ui.common.shareCopyFailed") }}
         </p>
       </section>

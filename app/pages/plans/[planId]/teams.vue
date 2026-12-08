@@ -219,7 +219,7 @@ async function deleteTeam(teamId: string) {
           <h1 class="text-4xl font-bold tracking-tight text-on-surface">
             {{ $t("ui.setup.teams") }}
           </h1>
-          <p class="text-sm text-neutral-500 mt-1">
+          <p class="text-sm text-on-surface-muted mt-1">
             {{ $t("ui.teams.manageYourClubTeamsLicensesAndMemberRoles") }}
           </p>
         </div>
@@ -270,7 +270,7 @@ async function deleteTeam(teamId: string) {
           <template #default="{ item }">
             <span class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span class="min-w-0 break-words">{{ item.label }}</span>
-              <UBadge color="neutral" variant="soft" size="sm" class="shrink-0 self-start sm:self-auto">
+              <UBadge color="neutral" variant="soft" size="md" class="shrink-0 self-start sm:self-auto">
                 {{ item.memberCount }} {{ $t("ui.members") }}
               </UBadge>
             </span>
@@ -280,7 +280,7 @@ async function deleteTeam(teamId: string) {
               <!-- Team Actions (CRUD) / Header Details inside Accordion -->
               <div v-if="item.value !== 'teamless'" class="flex justify-end gap-2 pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   icon="i-lucide-pencil"
                   color="neutral"
@@ -289,7 +289,7 @@ async function deleteTeam(teamId: string) {
                   {{ $t("ui.teams.editName") }}
                 </UButton>
                 <UButton
-                  size="xs"
+                  size="md"
                   variant="ghost"
                   icon="i-lucide-trash-2"
                   color="error"
@@ -300,7 +300,7 @@ async function deleteTeam(teamId: string) {
               </div>
 
               <!-- Inside Members List -->
-              <div v-if="getMembersForTeam(item.value).length === 0" class="text-sm text-neutral-400 py-2 text-center">
+              <div v-if="getMembersForTeam(item.value).length === 0" class="text-sm text-on-surface-muted py-2 text-center">
                 <UButton
                   v-if="!searchQuery.trim() && item.value !== 'teamless' && item.memberCount === 0"
                   icon="i-lucide-user-round-plus"
@@ -311,7 +311,7 @@ async function deleteTeam(teamId: string) {
                 </UButton>
                 <span v-else>{{ $t("ui.teams.noMembersFound") }}</span>
               </div>
-              <div v-else v-auto-animate class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   v-for="member in getMembersForTeam(item.value)"
                   :key="member.id"
@@ -334,7 +334,7 @@ async function deleteTeam(teamId: string) {
                         <UBadge
                           v-for="tId in member.teamIds"
                           :key="tId"
-                          size="xs"
+                          size="md"
                           variant="soft"
                         >
                           {{ planStore.teams[tId]?.name || tId }}

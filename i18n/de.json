@@ -151,6 +151,11 @@
     "needed": "Gesucht"
   },
   "ui": {
+    "error": {
+      "notFound": "Seite nicht gefunden",
+      "notFoundDescription": "Die angeforderte Seite existiert nicht oder wurde verschoben.",
+      "generic": "Etwas ist schiefgelaufen"
+    },
     "shareLink": "Link teilen",
     "clubName": "Vereinsname",
     "clubExample": "TSV Musterstadt",
