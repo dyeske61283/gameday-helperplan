@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Match } from "~/utils/plan-types";
+import type { Match, SeasonPlan } from "~/utils/plan-types";
 import { toRaw } from "vue";
 import { usePlanStore } from "~/stores/plan";
 import { buildCalendarLayout } from "~/utils/calendar-layout";
@@ -18,10 +18,8 @@ const gamedayLocationId = ref("");
 const gamedayOpeningTime = ref("");
 const gamedayClosingTime = ref("");
 const gamedayNotes = ref("");
-const gamedayRoleIds = ref<string[]>([]);
 const gamedayError = ref("");
 const creatingMatchFor = ref<string | null>(null);
-const matchGamedayId = ref("");
 const matchTime = ref("");
 const matchHomeTeamId = ref("");
 const matchAwayTeamName = ref("");
@@ -133,18 +131,17 @@ const totalAssignedSlots = computed(() => {
   }
   return count;
 });
-const hasScheduleEvents = computed(() => planStore.gamedaysList.length > 0 || totalMatchesCount.value > 0);
-const gamedayRoles = computed(() => planStore.roles.filter(role => role.scope === "gameday"));
 const matchRoles = computed(() => planStore.roles.filter(role => role.scope === "match"));
 
 function openGamedayForm() {
+  if (creatingGameday.value)
+    return;
   creatingGameday.value = true;
   gamedayDate.value = "";
   gamedayLocationId.value = planStore.locations[0]?.id ?? "";
   gamedayOpeningTime.value = "";
   gamedayClosingTime.value = "";
   gamedayNotes.value = "";
-  gamedayRoleIds.value = gamedayRoles.value.map(role => role.id);
   gamedayError.value = "";
 }
 
@@ -155,38 +152,45 @@ function cancelGamedayForm() {
   gamedayOpeningTime.value = "";
   gamedayClosingTime.value = "";
   gamedayNotes.value = "";
-  gamedayRoleIds.value = [];
   gamedayError.value = "";
 }
 
-async function saveGameday() {
+async function saveDraft(mutate: (draft: SeasonPlan) => void, errorRef: { value: string }): Promise<boolean> {
   if (!planStore.plan)
-    return;
+    return false;
   const draft = structuredClone(toRaw(planStore.plan));
-  gamedayError.value = "";
+  errorRef.value = "";
   try {
-    planStore.createGameday({
+    mutate(draft);
+    if (await planStore.savePlan(draft))
+      return true;
+    errorRef.value = t(planStore.error?.startsWith("ui.") ? planStore.error : "ui.schedule.saveFailed");
+  }
+  catch (error) {
+    errorRef.value = t(error instanceof Error && error.message.startsWith("ui.") ? error.message : "ui.schedule.saveFailed");
+  }
+  return false;
+}
+
+async function saveGameday() {
+  const saved = await saveDraft(
+    draft => planStore.createGameday({
       date: gamedayDate.value,
       locationId: gamedayLocationId.value,
       openingTime: gamedayOpeningTime.value,
       closingTime: gamedayClosingTime.value,
       notes: gamedayNotes.value,
-      roleIds: gamedayRoleIds.value,
-    }, draft);
-    if (await planStore.savePlan(draft)) {
-      cancelGamedayForm();
-      return;
-    }
-    gamedayError.value = planStore.error || t("ui.schedule.saveFailed");
-  }
-  catch (error) {
-    gamedayError.value = error instanceof Error ? t(error.message) : t("ui.schedule.saveFailed");
+    }, draft),
+    gamedayError,
+  );
+  if (saved) {
+    searchQuery.value = "";
+    cancelGamedayForm();
   }
 }
 
 function openMatchForm(gamedayId: string) {
   creatingMatchFor.value = gamedayId;
-  matchGamedayId.value = gamedayId;
   matchTime.value = "";
   matchHomeTeamId.value = planStore.teamsList[0]?.id ?? "";
   matchAwayTeamName.value = "";
@@ -197,7 +201,6 @@ function openMatchForm(gamedayId: string) {
 
 function cancelMatchForm() {
   creatingMatchFor.value = null;
-  matchGamedayId.value = "";
   matchTime.value = "";
   matchHomeTeamId.value = "";
   matchAwayTeamName.value = "";
@@ -207,27 +210,27 @@ function cancelMatchForm() {
 }
 
 async function saveMatch() {
-  if (!planStore.plan)
+  const gameday = creatingMatchFor.value ? planStore.gamedays[creatingMatchFor.value] : undefined;
+  if (!gameday)
     return;
-  const draft = structuredClone(toRaw(planStore.plan));
-  matchError.value = "";
-  try {
-    planStore.createMatch({
-      gamedayId: matchGamedayId.value,
+  if (matchTime.value.slice(0, 10) !== gameday.date) {
+    matchError.value = t("ui.schedule.kickoffOutsideGameday");
+    return;
+  }
+  const saved = await saveDraft(
+    draft => planStore.createMatch({
+      gamedayId: gameday.id,
       time: matchTime.value,
       homeTeamId: matchHomeTeamId.value,
       awayTeamName: matchAwayTeamName.value,
       helperTeamId: matchHelperTeamId.value || undefined,
       roleIds: matchRoleIds.value,
-    }, draft);
-    if (await planStore.savePlan(draft)) {
-      cancelMatchForm();
-      return;
-    }
-    matchError.value = planStore.error || t("ui.schedule.saveFailed");
-  }
-  catch (error) {
-    matchError.value = error instanceof Error ? t(error.message) : t("ui.schedule.saveFailed");
+    }, draft),
+    matchError,
+  );
+  if (saved) {
+    searchQuery.value = "";
+    cancelMatchForm();
   }
 }
 </script>
@@ -276,7 +279,7 @@ async function saveMatch() {
       </div>
 
       <div class="flex flex-wrap gap-3">
-        <UButton v-if="planStore.gamedaysList.length" icon="i-lucide-calendar-plus" variant="outline" class="rounded-full" @click="openGamedayForm">
+        <UButton icon="i-lucide-calendar-plus" variant="outline" class="rounded-full" @click="openGamedayForm">
           {{ $t("ui.schedule.createGameday") }}
         </UButton>
         <UButton
@@ -341,21 +344,6 @@ async function saveMatch() {
           {{ $t("ui.editPlan") }}
         </NuxtLink>
       </p>
-      <fieldset class="space-y-2">
-        <legend class="text-sm font-semibold">
-          {{ $t("ui.schedule.initialGamedayDuties") }}
-        </legend>
-        <p v-if="!gamedayRoles.length" class="text-sm text-on-surface-variant">
-          {{ $t("ui.schedule.noGamedayDutyRoles") }}
-        </p>
-        <label v-for="role in gamedayRoles" :key="role.id" class="flex items-center gap-2 text-sm">
-          <input v-model="gamedayRoleIds" type="checkbox" :value="role.id" class="accent-primary">
-          <span>{{ role.name }}</span>
-          <span v-if="role.requiredSkillId" class="text-xs text-on-surface-variant">
-            {{ $t("ui.schedule.capabilityRequired", { capability: role.requiredSkillId }) }}
-          </span>
-        </label>
-      </fieldset>
       <p v-if="gamedayError" role="alert" class="text-sm text-error">
         {{ gamedayError }}
       </p>
@@ -387,7 +375,7 @@ async function saveMatch() {
     </section>
 
     <!-- Quick Stats Bar -->
-    <div v-if="hasScheduleEvents" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+    <div v-if="planStore.gamedaysList.length || totalMatchesCount" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
       <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800">
         <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
           {{ $t("ui.schedule.gamedays") }}
@@ -481,15 +469,14 @@ async function saveMatch() {
           </h3>
           <div class="grid gap-4 sm:grid-cols-3">
             <label class="space-y-1 text-sm font-medium">
-              <span>{{ $t("ui.schedule.parentGameday") }}</span>
-              <select v-model="matchGamedayId" required class="w-full rounded-lg border bg-transparent p-2.5 text-sm">
-                <option value="" disabled>{{ $t("ui.schedule.selectGameday") }}</option>
-                <option v-for="parent in planStore.gamedaysList" :key="parent.id" :value="parent.id">{{ parent.date }}</option>
-              </select>
-            </label>
-            <label class="space-y-1 text-sm font-medium">
               <span>{{ $t("ui.schedule.kickoff") }}</span>
-              <UInput v-model="matchTime" type="datetime-local" required />
+              <UInput
+                v-model="matchTime"
+                type="datetime-local"
+                :min="`${gameday.date}T00:00`"
+                :max="`${gameday.date}T23:59`"
+                required
+              />
             </label>
             <label class="space-y-1 text-sm font-medium">
               <span>{{ $t("ui.schedule.homeTeam") }}</span>
@@ -575,7 +562,7 @@ async function saveMatch() {
     </div>
 
     <!-- Empty State -->
-    <div v-else class="text-center py-16 p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
+    <div v-else-if="!creatingGameday" class="text-center py-16 p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
       <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-on-surface-muted mb-3" />
       <h3 class="text-lg font-bold text-on-surface">
         {{ $t("ui.schedule.noGamedaysFound") }}

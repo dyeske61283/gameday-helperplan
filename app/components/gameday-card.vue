@@ -24,7 +24,7 @@ const gamedayMatches = computed<Match[]>(() => {
 
 function formatDate(dateStr: string) {
   try {
-    const d = new Date(dateStr);
+    const d = new Date(`${dateStr}T00:00:00`);
     return d.toLocaleDateString(undefined, {
       weekday: "long",
       year: "numeric",
@@ -97,10 +97,10 @@ function matchLink(matchId: string) {
             <span v-else>{{ location.name }}</span>
           </span>
           <span v-if="gameday.openingTime" class="ml-2">
-            {{ t("dashboard.opens") }}: {{ gameday.openingTime }}
+            {{ t("dashboard.opens") }}: {{ gameday.openingTime.slice(0, 5) }}
           </span>
           <span v-if="gameday.closingTime" class="ml-2">
-            {{ t("dashboard.closes") }}: {{ gameday.closingTime }}
+            {{ t("dashboard.closes") }}: {{ gameday.closingTime.slice(0, 5) }}
           </span>
         </div>
         <p v-if="gameday.notes" class="mt-2 text-sm text-on-surface-variant">

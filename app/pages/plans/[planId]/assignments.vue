@@ -55,7 +55,7 @@ const planLink = computed(() => {
 // Formatters
 function formatDate(dateStr: string) {
   try {
-    const d = new Date(dateStr);
+    const d = new Date(`${dateStr}T00:00:00`);
     return d.toLocaleDateString(undefined, {
       weekday: "short",
       month: "short",

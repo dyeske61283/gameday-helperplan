@@ -358,6 +358,7 @@ export const usePlanStore = defineStore("plan", () => {
     isLoading.value = true;
     error.value = null;
     let draftApplied = false;
+    const targetPlanId = (draft ?? plan.value)?.id;
 
     try {
       // One retry against the refreshed remote revision; a second CAS failure is surfaced.
@@ -433,7 +434,8 @@ export const usePlanStore = defineStore("plan", () => {
       const errorKey = saveErrorKey(err);
       if (errorKey === "ui.revisionConflict") {
         // Adopt the server's latest revision so retrying does not repeat the stale save.
-        await loadPlan(planToSave.id, key.value);
+        if (targetPlanId)
+          await loadPlan(targetPlanId, key.value);
       }
       error.value = errorKey;
       return false;
