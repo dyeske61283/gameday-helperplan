@@ -46,6 +46,7 @@ export const usePlanStore = defineStore("plan", () => {
   const pendingStorageRevision = ref<number | null>(null);
   const mergeConflicts = ref<PlanMergeConflict[]>([]);
   const conflictBasePlan = ref<SeasonPlan | null>(null);
+  const savingPlanRevision = ref<number | null>(null);
   const eventSource = ref<EventSource | null>(null);
   let completionTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -195,6 +196,8 @@ export const usePlanStore = defineStore("plan", () => {
         const decryptedData = await decryptBlob(encryptedBlob, decryptionKey);
         const updatedPlan = parseSeasonPlan(JSON.parse(decryptedData));
 
+        if (savingPlanRevision.value !== null && updatedPlan.rev <= savingPlanRevision.value)
+          return;
         if (!plan.value || updatedPlan.rev > Math.max(plan.value.rev, pendingUpdate.value?.rev ?? 0)) {
           console.warn("Real-time update received: Rev", updatedPlan.rev);
           completeClosedAssignments(updatedPlan);
@@ -347,6 +350,7 @@ export const usePlanStore = defineStore("plan", () => {
           const serializedPlan = JSON.stringify(planToSave);
           const encryptedBlob = await encryptData(serializedPlan, key.value);
 
+          savingPlanRevision.value = planToSave.rev;
           const response = await $fetch<{ revision?: number }>(`/api/${planToSave.id}`, {
             method: "POST",
             body: {
@@ -393,6 +397,9 @@ export const usePlanStore = defineStore("plan", () => {
             error.value = null;
             return true;
           }
+        }
+        finally {
+          savingPlanRevision.value = null;
         }
       }
     }

@@ -448,6 +448,36 @@ describe("usePlanStore", () => {
     vi.unstubAllGlobals();
   });
 
+  it("ignores the SSE echo of a save that is still in flight", async () => {
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Club", season: "2026/2027" });
+    let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
+    const posts: number[] = [];
+    vi.stubGlobal("EventSource", class {
+      constructor() {
+        return source = { onmessage: undefined, close() {} };
+      }
+    });
+    vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string; body?: { expectedRevision: number } }) => {
+      if (options?.method === "POST") {
+        posts.push(options.body!.expectedRevision);
+        const saved = structuredClone(toRaw(store.plan!));
+        saved.rev++;
+        await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(saved), revision: 1 }) } as MessageEvent);
+      }
+      return { revision: 1 };
+    }));
+    store.plan!.club.name = "Local edit";
+    store.watchPlan();
+
+    await expect(store.savePlan()).resolves.toBe(true);
+
+    expect(posts).toEqual([0]);
+    expect(store.isDirty).toBe(false);
+    store.stopWatching();
+    vi.unstubAllGlobals();
+  });
+
   it("preserves local work after a CAS failure and retries against the refreshed revision", async () => {
     const store = usePlanStore();
     store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
