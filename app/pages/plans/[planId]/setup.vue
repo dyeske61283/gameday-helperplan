@@ -160,7 +160,7 @@ useHead({ title: t("ui.editPlan") });
     <div v-if="planStore.isLoading && !planStore.plan" class="py-16 text-center">
       {{ $t("ui.schedule.loadingPlan") }}
     </div>
-    <main v-else-if="planStore.error && !planStore.plan" class="mx-auto max-w-xl space-y-4 py-16 text-center">
+    <div v-else-if="planStore.error && !planStore.plan" class="mx-auto max-w-xl space-y-4 py-16 text-center">
       <h1 class="text-2xl font-bold">
         {{ $t("ui.planSetup.couldNotLoadPlan") }}
       </h1>
@@ -170,14 +170,14 @@ useHead({ title: t("ui.editPlan") });
       <UButton :to="planLink">
         {{ $t("ui.planSetup.returnToPlan") }}
       </UButton>
-    </main>
-    <main v-else-if="!planStore.plan" class="py-16 text-center">
+    </div>
+    <div v-else-if="!planStore.plan" class="py-16 text-center">
       <p>{{ $t("ui.schedule.thisPlanIsUnavailable") }}</p>
       <UButton to="/" class="mt-4">
         {{ $t("ui.schedule.returnStart") }}
       </UButton>
-    </main>
-    <main v-else class="space-y-8">
+    </div>
+    <div v-else class="space-y-8">
       <header class="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p class="text-sm text-primary">
@@ -226,12 +226,12 @@ useHead({ title: t("ui.editPlan") });
           {{ $t("ui.setup.teams") }}
         </h2>
         <div class="flex gap-2">
-          <UInput v-model="newTeamName" class="grow" /><UButton :disabled="!newTeamName.trim()" @click="addTeam">
+          <UInput v-model="newTeamName" :aria-label="$t('ui.teamName')" class="grow" /><UButton :disabled="!newTeamName.trim()" @click="addTeam">
             {{ $t("ui.planSetup.addTeam") }}
           </UButton>
         </div>
         <div v-for="team in teams" :key="team.id" class="flex gap-2">
-          <UInput v-model="team.name" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeTeam(team.id)">
+          <UInput v-model="team.name" :aria-label="$t('ui.teamName')" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeTeam(team.id)">
             {{ $t("ui.common.remove") }}
           </UButton>
         </div>
@@ -244,13 +244,13 @@ useHead({ title: t("ui.editPlan") });
           {{ $t("ui.common.members") }}
         </h2>
         <div class="flex gap-2">
-          <UInput v-model="newMemberName" class="grow" /><UButton :disabled="!newMemberName.trim()" @click="addMember">
+          <UInput v-model="newMemberName" :aria-label="$t('ui.memberName')" class="grow" /><UButton :disabled="!newMemberName.trim()" @click="addMember">
             {{ $t("ui.planSetup.addMember") }}
           </UButton>
         </div>
         <div v-for="member in members" :key="member.id" class="space-y-2 p-3">
           <div class="flex gap-2">
-            <UInput v-model="member.name" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
+            <UInput v-model="member.name" :aria-label="$t('ui.memberName')" class="grow" @input="markDirty" /><UButton color="error" variant="ghost" @click="removeMember(member.id)">
               {{ $t("ui.common.remove") }}
             </UButton>
           </div><select v-model="member.teamIds" multiple :aria-label="$t('ui.memberTeams')" class="w-full rounded-lg border bg-transparent p-2 text-sm" @change="markDirty">
@@ -295,6 +295,6 @@ useHead({ title: t("ui.editPlan") });
           {{ $t("ui.planSetup.reloadFromServer") }}
         </UButton>
       </footer>
-    </main>
+    </div>
   </UContainer>
 </template>
