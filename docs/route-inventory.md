@@ -7,9 +7,9 @@ local convenience.
 
 ## Shared Loading Rules
 
-The plan-scoped pages call `usePlanInit` on mount. It reads `#key=<key>` and
-strips the fragment, then loads in this
-order:
+The plan-scoped pages call `usePlanInit` on mount. It reads `#key=<key>` from
+the URL fragment; the fragment is not sent to the server and is currently left
+in the browser URL. It then loads in this order:
 
 1. `planId` plus a fragment key from the URL.
 2. A plan already held in the Pinia store for in-session navigation.
