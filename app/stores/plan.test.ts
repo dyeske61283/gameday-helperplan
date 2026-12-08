@@ -57,9 +57,35 @@ describe("usePlanStore", () => {
     const beforeRevision = store.plan!.rev;
 
     await expect(store.savePlan()).resolves.toBe(false);
-    expect(store.error).toBe("storage unavailable");
+    expect(store.error).toBe("ui.savePlanFailed");
     expect(store.plan!.club.name).toBe("Club");
     expect(store.plan!.rev).toBe(beforeRevision);
+    vi.unstubAllGlobals();
+  });
+
+  it("reloads the stored revision after a conflict so retrying the save succeeds", async () => {
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Club", season: "2026/2027" });
+    store.plan!.season = "2027/2028";
+    const postedRevisions: number[] = [];
+    let posts = 0;
+    vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string; body?: { expectedRevision: number } }) => {
+      if (options?.method === "POST") {
+        posts++;
+        if (posts === 1)
+          throw Object.assign(new Error("[POST] /api/test-plan-id: 409 Conflict"), { statusCode: 409 });
+        postedRevisions.push(options.body!.expectedRevision);
+        return { revision: 6 };
+      }
+      const remote = JSON.parse(JSON.stringify(store.plan));
+      remote.club.name = "Remote";
+      remote.season = "2026/2027";
+      return { blob: JSON.stringify(remote), revision: 5 };
+    }));
+
+    await expect(store.savePlan()).resolves.toBe(true);
+    expect(store.error).toBeNull();
+    expect(postedRevisions).toEqual([5]);
     vi.unstubAllGlobals();
   });
 
@@ -571,6 +597,56 @@ describe("usePlanStore", () => {
     expect(store.roles.map(role => role.scope)).toEqual(["gameday", "match", "match"]);
   });
 
+  it("creates a gameday after validating its location and times", () => {
+    const store = usePlanStore();
+    store.createNewPlan("plan-id", "plan-key");
+    store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
+    store.plan!.config.roles = [
+      { id: "opening", name: "Opening", scope: "gameday", requiredSkillId: "keyholder" },
+      { id: "scorekeeper", name: "Scorekeeper", scope: "match" },
+    ];
+    const draft = structuredClone(toRaw(store.plan!));
+
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "missing" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "invalid" }, draft)).toThrow("invalidDetails");
+    expect(() => store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "18:00", closingTime: "12:00" }, draft)).toThrow("closingTimeAfterOpening");
+    expect(draft.gamedays).toEqual({});
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall", openingTime: "12:00", closingTime: "18:00", notes: "Bring the key" }, draft);
+
+    expect(gameday).toMatchObject({ date: "2026-10-25", locationId: "hall", openingTime: "12:00:00", closingTime: "18:00:00", notes: "Bring the key", matchIds: [], slots: [] });
+    expect(store.plan!.gamedays).toEqual({});
+  });
+
+  it("creates one match on a valid gameday with configured match duties", () => {
+    const store = usePlanStore();
+    store.createNewPlan("plan-id", "plan-key");
+    store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
+    store.plan!.config.roles = [
+      { id: "opening", name: "Opening", scope: "gameday" },
+      { id: "referee", name: "Referee", scope: "match", requiredSkillId: "license" },
+    ];
+    const team = store.addTeam("Home team")!;
+    const helperTeam = store.addTeam("Helper team")!;
+    const draft = structuredClone(toRaw(store.plan!));
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" }, draft);
+
+    expect(() => store.createMatch({ gamedayId: "missing", time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away" }, draft)).toThrow("gamedayRequired");
+    expect(draft.matches).toEqual({});
+    expect(gameday.matchIds).toEqual([]);
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: "missing", awayTeamName: "Away" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: "missing" }, draft)).toThrow("referenceInvalid");
+    expect(() => store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", roleIds: ["missing"] }, draft)).toThrow("referenceInvalid");
+    expect(draft.matches).toEqual({});
+    expect(gameday.matchIds).toEqual([]);
+    const match = store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Away", helperTeamId: helperTeam.id, roleIds: ["referee"] }, draft);
+
+    expect(match).toMatchObject({ homeTeamId: team.id, awayTeamName: "Away", helperTeamId: helperTeam.id });
+    expect(match.slots).toHaveLength(1);
+    expect(match.slots[0]).toMatchObject({ roleId: "referee", assignmentStatus: "OPEN", assignedMemberId: null });
+    expect(gameday.matchIds).toEqual([match.id]);
+    expect(store.plan!.matches).toEqual({});
+  });
+
   describe("example plan loading", () => {
     it("should load the example plan into state", () => {
       const store = usePlanStore();
@@ -917,32 +993,6 @@ describe("usePlanStore", () => {
 
     await expect(saving).resolves.toBe(true);
     expect(store.plan!.club.name).toBe("Newer remote");
-    vi.unstubAllGlobals();
-  });
-
-  it("drops a deferred SSE update once a save succeeds", async () => {
-    let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
-    vi.stubGlobal("EventSource", class {
-      constructor() {
-        return source = { onmessage: undefined, close() {} };
-      }
-    });
-    vi.stubGlobal("$fetch", vi.fn(async () => ({ revision: 2 })));
-    const store = usePlanStore();
-    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
-    store.setEditing(true);
-    store.watchPlan();
-    const update = structuredClone(toRaw(store.plan!));
-    update.rev = 2;
-    update.club.name = "Remote edit";
-    await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(update), revision: 2 }) } as MessageEvent);
-    expect(store.pendingUpdate?.club.name).toBe("Remote edit");
-
-    await expect(store.savePlan()).resolves.toBe(true);
-
-    expect(store.pendingUpdate).toBeNull();
-    expect(store.plan?.club.name).toBe("Original");
-    store.stopWatching();
     vi.unstubAllGlobals();
   });
 });

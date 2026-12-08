@@ -38,6 +38,12 @@ async function claim(slot: Slot) {
     isMemberPickerOpen.value = true;
     return;
   }
+  const previous = {
+    assignedMemberId: slot.assignedMemberId,
+    assignmentStatus: slot.assignmentStatus,
+    customHelperName: slot.customHelperName,
+    updatedAt: slot.updatedAt,
+  };
   try {
     planStore.claimSlot(match.value!.id, slot.id, planStore.selectedMemberId || undefined);
     if (!await planStore.savePlan())
@@ -45,6 +51,10 @@ async function claim(slot: Slot) {
     toast.add({ title: t("ui.dutyClaimed"), color: "success" });
   }
   catch (error) {
+    slot.assignedMemberId = previous.assignedMemberId;
+    slot.assignmentStatus = previous.assignmentStatus;
+    slot.customHelperName = previous.customHelperName;
+    slot.updatedAt = previous.updatedAt;
     const message = (error as Error).message;
     toast.add({ title: t("ui.couldNotClaimDuty"), description: message.startsWith("ui.") ? t(message) : message, color: "error" });
   }

@@ -1,7 +1,9 @@
 import type { AutoAssignOptions } from "../utils/helper-assignment";
 import type { PlanMergeConflict } from "../utils/plan-merge";
 import type {
+  Gameday,
   Location,
+  Match,
   Member,
   NewPlanMetadata,
   Role,
@@ -15,14 +17,19 @@ import examplePlan from "../../test/fixtures/plan-2025-2026.json";
 import { useDecryption, useEncryption } from "../composables/use-crypto";
 import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment } from "../utils/helper-assignment";
 import {
+  addDuty,
+  addGameday as addGamedayOperation,
+  addMatch as addMatchOperation,
   addMember as addMemberOperation,
   addTeam as addTeamOperation,
   deleteMember as deleteMemberOperation,
   deleteTeam as deleteTeamOperation,
+  PlanDomainError,
   replaceLocations,
   replaceRoles,
   setMatchHelperTeam,
   updateClub,
+  updateGameday as updateGamedayOperation,
   updateMember as updateMemberOperation,
   updatePlanSeason,
   updateTeam as updateTeamOperation,
@@ -33,6 +40,24 @@ import { CURRENT_SCHEMA_VERSION, parseSeasonPlan } from "../utils/plan-types";
 export const PLAN_RESUME_KEY = "gameday-plan-resume";
 const MEMBER_KEY = "gameday-selected-member";
 const _FRAGMENT_PREFIX = "key=";
+
+/** Map HTTP-level save failures to translation keys so raw ofetch text never reaches the UI. */
+function saveErrorKey(err: unknown): string {
+  if (err instanceof Error && err.message.startsWith("ui."))
+    return err.message;
+  const failure = err as { statusCode?: number; status?: number; response?: { status?: number } } | null;
+  const status = failure?.statusCode ?? failure?.status ?? failure?.response?.status;
+  if (status === 409)
+    return "ui.revisionConflict";
+  return "ui.savePlanFailed";
+}
+
+/** Map domain-operation messages to the schedule form's translation keys. */
+function scheduleError(err: unknown): Error {
+  if (err instanceof PlanDomainError)
+    return new Error(err.code === "NOT_FOUND" ? "ui.schedule.referenceInvalid" : "ui.schedule.invalidDetails");
+  return err instanceof Error ? err : new Error(String(err));
+}
 
 export const usePlanStore = defineStore("plan", () => {
   const plan = ref<SeasonPlan | null>(null);
@@ -333,6 +358,7 @@ export const usePlanStore = defineStore("plan", () => {
     isLoading.value = true;
     error.value = null;
     let draftApplied = false;
+    const targetPlanId = (draft ?? plan.value)?.id;
 
     try {
       // One retry against the refreshed remote revision; a second CAS failure is surfaced.
@@ -404,8 +430,14 @@ export const usePlanStore = defineStore("plan", () => {
       }
     }
     catch (err: unknown) {
-      error.value = err instanceof Error ? err.message || "ui.savePlanFailed" : "ui.savePlanFailed";
       console.error("Error saving plan:", err);
+      const errorKey = saveErrorKey(err);
+      if (errorKey === "ui.revisionConflict") {
+        // Adopt the server's latest revision so retrying does not repeat the stale save.
+        if (targetPlanId)
+          await loadPlan(targetPlanId, key.value);
+      }
+      error.value = errorKey;
       return false;
     }
     finally {
@@ -518,6 +550,41 @@ export const usePlanStore = defineStore("plan", () => {
     if (!key.value)
       key.value = await generateKey();
     return savePlan();
+  }
+
+  function createGameday(data: { date: string; locationId: string; openingTime?: string; closingTime?: string; notes?: string }, target = plan.value): Gameday {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    if (data.openingTime && data.closingTime && data.closingTime <= data.openingTime)
+      throw new Error("ui.schedule.closingTimeAfterOpening");
+    try {
+      return addGamedayOperation(target, data);
+    }
+    catch (err) {
+      throw scheduleError(err);
+    }
+  }
+
+  function createMatch(data: { gamedayId: string; time: string; homeTeamId: string; awayTeamName: string; helperTeamId?: string; roleIds?: string[] }, target = plan.value): Match {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    const gameday = target.gamedays[data.gamedayId];
+    if (!gameday)
+      throw new Error("ui.schedule.gamedayRequired");
+    let match: Match | undefined;
+    try {
+      match = addMatchOperation(target, { ...data, time: new Date(data.time) });
+      for (const roleId of data.roleIds ?? [])
+        addDuty(target, "match", match.id, { roleId });
+      updateGamedayOperation(target, gameday.id, { matchIds: [...gameday.matchIds, match.id] });
+      return match;
+    }
+    catch (err) {
+      // Keep a failed creation from leaving a half-built match in the caller's draft.
+      if (match)
+        delete target.matches[match.id];
+      throw scheduleError(err);
+    }
   }
 
   // --- Domain Methods: Teams ---
@@ -699,6 +766,8 @@ export const usePlanStore = defineStore("plan", () => {
     retryLocal,
     savePlan,
     createNewPlan,
+    createGameday,
+    createMatch,
     updatePlanSetup,
     addTeam,
     updateTeam,
