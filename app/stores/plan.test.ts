@@ -105,6 +105,7 @@ describe("usePlanStore", () => {
   it("routes setup fields through a store action and can discard back to the saved baseline", () => {
     const store = usePlanStore();
     store.createNewPlan("test-plan-id", "test-key", { clubName: "Club", season: "2026/2027" });
+    store.plan!.skills.esb = { id: "esb", name: "Scorekeeper", updatedAt: new Date() };
 
     store.updatePlanSetup({
       clubName: "Edited Club",
@@ -123,6 +124,22 @@ describe("usePlanStore", () => {
     expect(store.isDirty).toBe(false);
   });
 
+  it("does not mark content-identical setup updates dirty", () => {
+    const store = usePlanStore();
+    store.createNewPlan("test-plan-id", "test-key", { clubName: "Club", season: "2026/2027" });
+
+    store.updatePlanSetup({
+      clubName: "Club",
+      season: "2026/2027",
+      contactEmail: "",
+      homepage: "",
+      roles: store.roles.map(role => ({ requiredSkillId: role.requiredSkillId, scope: role.scope, name: role.name, id: role.id })),
+      locations: [],
+    });
+
+    expect(store.isDirty).toBe(false);
+  });
+
   it("clears dirty state when a store-owned field edit is reverted", async () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ revision: 1 }));
     const store = usePlanStore();
@@ -135,6 +152,35 @@ describe("usePlanStore", () => {
     store.updateTeam(team.id, "Original");
 
     expect(store.isDirty).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps system-generated assignment completion out of the dirty state", async () => {
+    vi.stubGlobal("EventSource", class {
+      close() {}
+    });
+    vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ revision: 1 }));
+    const store = usePlanStore();
+    store.createNewPlan("test-plan-id", "test-key", { clubName: "Club", season: "2026/2027" });
+    store.plan!.gamedays.g1 = {
+      id: "g1",
+      date: "2026-10-25",
+      locationId: "",
+      matchIds: [],
+      slots: [{ id: "slot-1", roleId: "timekeeper", assignedMemberId: "member-1", assignmentStatus: "ASSIGNED", updatedAt: new Date(0) }],
+      closingTime: "23:59",
+      updatedAt: new Date(0),
+    };
+    await store.savePlan();
+    store.watchPlan();
+    expect(store.isDirty).toBe(false);
+
+    vi.setSystemTime(new Date(2026, 9, 25, 23, 59, 30));
+    vi.advanceTimersByTime(60_000);
+
+    expect(store.plan?.gamedays.g1?.slots[0]?.assignmentStatus).toBe("COMPLETED");
+    expect(store.isDirty).toBe(false);
+    store.stopWatching();
     vi.unstubAllGlobals();
   });
 
@@ -237,7 +283,7 @@ describe("usePlanStore", () => {
     vi.unstubAllGlobals();
   });
 
-  it("saves per-field conflict choices while keeping independent local edits", async () => {
+  it("keeps local conflict values for the conflict list and retries them explicitly", async () => {
     let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
     let expectedRevision: number | undefined;
     vi.stubGlobal("EventSource", class {
@@ -261,9 +307,9 @@ describe("usePlanStore", () => {
     await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(remote), revision: 2 }) } as MessageEvent);
 
     expect(store.mergeConflicts).toHaveLength(2);
-    await expect(store.retryWithChoices({ "club.name": "remote", "season": "local" })).resolves.toBe(true);
+    await expect(store.retryLocal()).resolves.toBe(true);
 
-    expect(store.plan?.club.name).toBe("Remote name");
+    expect(store.plan?.club.name).toBe("Local name");
     expect(store.plan?.season).toBe("2027/2028");
     expect(expectedRevision).toBe(2);
     expect(store.isDirty).toBe(false);
@@ -271,7 +317,72 @@ describe("usePlanStore", () => {
     vi.unstubAllGlobals();
   });
 
-  it("preserves both entity versions for delete-versus-edit choices", async () => {
+  it("does not drop a pending conflict when a newer remote update arrives", async () => {
+    let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
+    const posts: Array<{ blob: string }> = [];
+    vi.stubGlobal("EventSource", class {
+      constructor() {
+        return source = { onmessage: undefined, close() {} };
+      }
+    });
+    vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string; body?: { blob: string } }) => {
+      if (options?.method === "POST")
+        posts.push(options.body!);
+      return { revision: 3 };
+    }));
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
+    store.plan!.club.name = "Local name";
+    store.watchPlan();
+    const first = structuredClone(toRaw(store.plan!));
+    first.rev = 2;
+    first.club.name = "Remote name";
+    await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(first), revision: 2 }) } as MessageEvent);
+    expect(store.mergeConflicts.map(conflict => conflict.path)).toEqual(["club.name"]);
+
+    const second = structuredClone(first);
+    second.rev = 3;
+    second.season = "2028/2029";
+    await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(second), revision: 3 }) } as MessageEvent);
+
+    expect(posts).toEqual([]);
+    expect(store.plan?.club.name).toBe("Local name");
+    expect(store.plan?.season).toBe("2028/2029");
+    expect(store.mergeConflicts.map(conflict => conflict.path)).toEqual(["club.name"]);
+    expect(store.pendingUpdate?.club.name).toBe("Remote name");
+    expect(store.pendingUpdate?.season).toBe("2028/2029");
+    store.stopWatching();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps remote alternatives available when retrying local changes fails", async () => {
+    let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
+    vi.stubGlobal("EventSource", class {
+      constructor() {
+        return source = { onmessage: undefined, close() {} };
+      }
+    });
+    vi.stubGlobal("$fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
+    store.plan!.club.name = "Local name";
+    store.watchPlan();
+    const remote = structuredClone(toRaw(store.plan!));
+    remote.rev = 2;
+    remote.club.name = "Remote name";
+    await source?.onmessage?.({ data: JSON.stringify({ blob: JSON.stringify(remote), revision: 2 }) } as MessageEvent);
+
+    await expect(store.retryLocal()).resolves.toBe(false);
+
+    expect(store.mergeConflicts.map(conflict => conflict.path)).toEqual(["club.name"]);
+    expect(store.pendingUpdate?.club.name).toBe("Remote name");
+    expect(store.plan?.club.name).toBe("Local name");
+    expect(store.isDirty).toBe(true);
+    store.stopWatching();
+    vi.unstubAllGlobals();
+  });
+
+  it("preserves both entity versions for delete-versus-edit conflicts", async () => {
     let source: { onmessage?: (event: MessageEvent) => Promise<void>; close: () => void } | undefined;
     vi.stubGlobal("EventSource", class {
       constructor() {
@@ -297,7 +408,8 @@ describe("usePlanStore", () => {
       local: undefined,
       remote: expect.objectContaining({ name: "Remote edit" }),
     });
-    await expect(store.retryWithChoices({ [`teams.${team.id}`]: "remote" })).resolves.toBe(true);
+    expect(store.plan?.teams[team.id]).toBeUndefined();
+    store.reloadRemote();
     expect(store.plan?.teams[team.id]?.name).toBe("Remote edit");
     expect(store.isDirty).toBe(false);
     store.stopWatching();
@@ -318,9 +430,10 @@ describe("usePlanStore", () => {
     }));
     const store = usePlanStore();
     store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
+    const beforeLocalEdit = structuredClone(toRaw(store.plan!));
     store.plan!.season = "2027/2028";
     store.watchPlan();
-    const update = structuredClone(toRaw(store.plan!));
+    const update = structuredClone(beforeLocalEdit);
     update.rev = 2;
     update.club.name = "Remote edit";
 
@@ -362,6 +475,31 @@ describe("usePlanStore", () => {
     await expect(store.retryLocal()).resolves.toBe(true);
     expect(expectedRevisions).toEqual([0, 2]);
     expect(store.isDirty).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("does not report a draft save as successful when newer local state replaced it", async () => {
+    const store = usePlanStore();
+    store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "test-key", { clubName: "Original", season: "2026/2027" });
+    const remote = structuredClone(toRaw(store.plan!));
+    remote.rev = 2;
+    remote.club.name = "Remote name";
+    const draft = structuredClone(toRaw(store.plan!));
+    draft.club.name = "Draft name";
+    vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string }) => {
+      if (options?.method === "POST") {
+        // Simulate a remote update replacing local state while the draft save is in flight.
+        store.plan = structuredClone(remote);
+        throw Object.assign(new Error("Stale revision"), { statusCode: 409 });
+      }
+      return { blob: JSON.stringify(remote), revision: 2 };
+    }));
+
+    await expect(store.savePlan(draft)).resolves.toBe(false);
+
+    expect(store.error).toBe("ui.savePlanConflict");
+    expect(store.plan?.club.name).toBe("Remote name");
+    expect(store.pendingUpdate).toBeNull();
     vi.unstubAllGlobals();
   });
 

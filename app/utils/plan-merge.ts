@@ -10,13 +10,9 @@ export type PlanMergeConflict = {
   remote: unknown;
 };
 
-export type PlanMergeChoices = "local" | "remote" | Record<string, "local" | "remote">;
-
 function equal(a: unknown, b: unknown): boolean {
   if (a === missing || b === missing)
     return a === b;
-  if (a instanceof Date && b instanceof Date)
-    return a.getTime() === b.getTime();
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -49,18 +45,15 @@ function mergeRelationshipIds(base: unknown, local: unknown, remote: unknown): s
 }
 
 function orderChanged(base: string[], side: string[]): boolean {
-  const baseIds = new Set(base);
-  return side.filter(id => baseIds.has(id)).join("\0") !== base.filter(id => side.includes(id)).join("\0");
+  return side.join("\0") !== base.join("\0");
 }
 
 export function mergePlans(
   base: SeasonPlan,
   local: SeasonPlan,
   remote: SeasonPlan,
-  preference: PlanMergeChoices = "local",
 ): { plan: SeasonPlan; conflicts: PlanMergeConflict[] } {
   const conflicts: PlanMergeConflict[] = [];
-  const preferenceFor = (path: string) => typeof preference === "string" ? preference : preference[path] ?? "local";
 
   function conflict(path: string, b: unknown | Missing, l: unknown | Missing, r: unknown | Missing) {
     conflicts.push({
@@ -69,7 +62,8 @@ export function mergePlans(
       local: l === missing ? undefined : clone(l),
       remote: r === missing ? undefined : clone(r),
     });
-    return clone(preferenceFor(path) === "local" ? l : r);
+    // Default to the local value; the user can reload the remote version instead.
+    return clone(l);
   }
 
   function mergeValue(b: unknown | Missing, l: unknown | Missing, r: unknown | Missing, path: string): unknown | Missing {
@@ -77,6 +71,8 @@ export function mergePlans(
       return clone(l);
     if (["updatedAt", "lastUpdated"].includes(path.split(".").at(-1) ?? "") && l instanceof Date && r instanceof Date)
       return new Date(Math.max(l.getTime(), r.getTime()));
+    if (path.split(".").at(-1) === "rev" && typeof l === "number" && typeof r === "number")
+      return Math.max(l, r);
     if (b !== missing && (l === missing || r === missing)) {
       if (equal(l, b))
         return clone(r);
@@ -136,16 +132,9 @@ export function mergePlans(
     const remoteOrder = remoteItems.map(item => item.id as string);
     const localReordered = orderChanged(baseOrder, localOrder);
     const remoteReordered = orderChanged(baseOrder, remoteOrder);
-    const localCommonOrder = localOrder.filter(id => baseById.has(id) && remoteById.has(id));
-    const remoteCommonOrder = remoteOrder.filter(id => baseById.has(id) && localById.has(id));
     let chosenOrder = localOrder;
-    if (localReordered && remoteReordered && localCommonOrder.join("\0") !== remoteCommonOrder.join("\0")) {
-      conflict(`${path}.$order`, baseOrder, localOrder, remoteOrder);
-      chosenOrder = preferenceFor(`${path}.$order`) === "local" ? localOrder : remoteOrder;
-    }
-    else if (!localReordered && remoteReordered) {
+    if (!localReordered && remoteReordered)
       chosenOrder = remoteOrder;
-    }
     const order = [...new Set([...chosenOrder, ...(chosenOrder === localOrder ? remoteOrder : localOrder)])];
     return order.flatMap(id => mergedById.has(id) ? [mergedById.get(id)] : []);
   }

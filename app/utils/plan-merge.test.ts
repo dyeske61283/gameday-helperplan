@@ -26,14 +26,12 @@ describe("mergePlans", () => {
     remote.club.name = "Remote name";
 
     const result = mergePlans(base, local, remote);
-    const remoteChoice = mergePlans(base, local, remote, "remote");
 
     expect(result.plan.club.name).toBe("Local name");
     expect(result.conflicts).toContainEqual({ path: "club.name", base: base.club.name, local: "Local name", remote: "Remote name" });
-    expect(remoteChoice.plan.club.name).toBe("Remote name");
   });
 
-  it("resolves different conflicting fields independently", () => {
+  it("reports every conflicting field independently", () => {
     const base = parseSeasonPlan(legacyPlan);
     const local = structuredClone(base);
     const remote = structuredClone(base);
@@ -42,12 +40,9 @@ describe("mergePlans", () => {
     local.season = "2027/2028";
     remote.season = "2028/2029";
 
-    const result = mergePlans(base, local, remote, {
-      "club.name": "remote",
-      "season": "local",
-    });
+    const result = mergePlans(base, local, remote);
 
-    expect(result.plan.club.name).toBe("Remote name");
+    expect(result.plan.club.name).toBe("Local name");
     expect(result.plan.season).toBe("2027/2028");
     expect(result.conflicts.map(conflict => conflict.path)).toEqual(["club.name", "season"]);
   });
@@ -98,18 +93,15 @@ describe("mergePlans", () => {
     expect(result.plan.members[memberId]!.updatedAt).toEqual(new Date("2026-02-01T00:00:00Z"));
   });
 
-  it("requires explicit resolution when both sides reorder the same entity collection differently", () => {
+  it("adopts a one-sided reorder from the remote side", () => {
     const base = parseSeasonPlan(legacyPlan);
-    base.config.roles.push({ id: "floor", name: "Floor", scope: "match" });
-    const local = structuredClone(base);
     const remote = structuredClone(base);
-    local.config.roles = [local.config.roles[1]!, local.config.roles[0]!, local.config.roles[2]!];
-    remote.config.roles = [remote.config.roles[0]!, remote.config.roles[2]!, remote.config.roles[1]!];
+    remote.config.roles = [remote.config.roles[1]!, remote.config.roles[0]!, ...remote.config.roles.slice(2)];
 
-    const result = mergePlans(base, local, remote);
+    const result = mergePlans(base, structuredClone(base), remote);
 
-    expect(result.conflicts.map(conflict => conflict.path)).toContain("config.roles.$order");
-    expect(result.plan.config.roles.map(role => role.id)).toEqual(["timekeeper", "volunteer", "floor"]);
+    expect(result.conflicts).toEqual([]);
+    expect(result.plan.config.roles.map(role => role.id)).toEqual(remote.config.roles.map(role => role.id));
   });
 
   it("reports delete-versus-edit on stable entity IDs", () => {
@@ -121,10 +113,10 @@ describe("mergePlans", () => {
     remote.members[memberId]!.name = "Remote edit";
 
     const result = mergePlans(base, local, remote);
-    const remoteChoice = mergePlans(base, local, remote, "remote");
 
     expect(result.conflicts[0]?.path).toBe(`members.${memberId}`);
+    expect(result.conflicts[0]?.local).toBeUndefined();
+    expect(result.conflicts[0]?.remote).toMatchObject({ name: "Remote edit" });
     expect(result.plan.members[memberId]).toBeUndefined();
-    expect(remoteChoice.plan.members[memberId]?.name).toBe("Remote edit");
   });
 });

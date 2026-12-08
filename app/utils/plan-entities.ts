@@ -300,12 +300,6 @@ export function addMember(plan: SeasonPlan, input: { name: string; teamIds?: str
 
 export function updateMember(plan: SeasonPlan, memberId: string, patch: { name?: string; teamIds?: string[]; skillIds?: string[]; isManual?: boolean }, now = new Date()): Member {
   const member = requireEntity(plan.members, memberId, "Member");
-  const unchanged = (patch.name === undefined || patch.name === member.name)
-    && (patch.teamIds === undefined || JSON.stringify(patch.teamIds) === JSON.stringify(member.teamIds))
-    && (patch.skillIds === undefined || JSON.stringify(patch.skillIds) === JSON.stringify(member.skillIds))
-    && (patch.isManual === undefined || patch.isManual === member.isManual);
-  if (unchanged)
-    return member;
   if (patch.name !== undefined)
     member.name = requireName(patch.name, "Member");
   if (patch.teamIds !== undefined)
