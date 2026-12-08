@@ -471,7 +471,7 @@ describe("feature: User Workflows (BDD Specs)", async () => {
       expect(icsContent).toContain("DTSTART:");
       expect(icsContent).toContain("DTEND:");
       expect(icsContent).toContain("LOCATION:");
-      expect(icsContent).toContain(shareUrl);
+      expect(icsContent.replace(/\r\n /g, "")).toContain(shareUrl);
     });
   });
 });
