@@ -316,6 +316,7 @@
       "noMatchesOrDutyAssignmentsMatchYourCurrentSearchQuery": "No matches or duty assignments match your current search query."
     },
     "assignments": {
+      "filterByGameday": "Filter by gameday",
       "dutyAssignments": "Duty Assignments",
       "assignResponsibleHelperTeamsAndDistributeIndividualDutiesAcrossMatches": "Assign responsible helper teams and distribute individual duties across matches.",
       "viewSchedule": "View Schedule",

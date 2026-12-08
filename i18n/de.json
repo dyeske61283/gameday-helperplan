@@ -316,6 +316,7 @@
       "noMatchesOrDutyAssignmentsMatchYourCurrentSearchQuery": "Keine Spiele oder Aufgabenzuweisungen entsprechen Ihrer Suche."
     },
     "assignments": {
+      "filterByGameday": "Nach Spieltag filtern",
       "dutyAssignments": "Aufgabenzuweisungen",
       "assignResponsibleHelperTeamsAndDistributeIndividualDutiesAcrossMatches": "Verantwortliche Helferteams zuweisen und einzelne Aufgaben auf Spiele verteilen.",
       "viewSchedule": "Spielplan anzeigen",

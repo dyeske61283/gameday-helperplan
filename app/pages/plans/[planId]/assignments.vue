@@ -348,6 +348,7 @@ async function handleSavePlan() {
         <div class="sm:col-span-4">
           <select
             v-model="selectedGamedayDate"
+            :aria-label="$t('ui.assignments.filterByGameday')"
             class="w-full text-xs font-semibold rounded-lg bg-surface-container-lowest border border-neutral-300 dark:border-neutral-700 px-3 py-2 text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option v-for="opt in gamedayDateOptions" :key="opt.value" :value="opt.value">
@@ -404,6 +405,7 @@ async function handleSavePlan() {
                 <span class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">{{ $t('ui.dutyTeam') }}</span>
                 <select
                   :value="match.helperTeamId || ''"
+                  :aria-label="$t('ui.dutyTeam')"
                   class="text-xs font-semibold rounded-lg bg-surface-container-lowest border border-neutral-300 dark:border-neutral-700 px-3 py-1.5 text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
                   @change="(e: any) => handleHelperTeamChange(match.id, e.target.value)"
                 >
