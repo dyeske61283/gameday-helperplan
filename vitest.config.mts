@@ -19,8 +19,9 @@ export default defineConfig({
       {
         test: {
           name: "api",
-          include: ["test/api/*.{test,spec}.ts", "server/utils/*.{test,spec}.ts"],
+          include: ["test/api/*.{test,spec}.ts"],
           environment: "node",
+          // Two API specs boot a Nuxt dev server; parallel files fight over the dev lock and HMR port.
           fileParallelism: false,
         },
       },
@@ -35,7 +36,7 @@ export default defineConfig({
       {
         test: {
           name: "app",
-          include: ["app/**/*.{test,spec}.ts"],
+          include: ["app/**/*.{test,spec}.ts", "server/utils/*.{test,spec}.ts"],
           environment: "happy-dom",
           environmentOptions: {
             happyDOM: {
