@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openFeedToken, sealFeedToken } from "./calendar-feeds";
+import { isInsecureRequest, openFeedToken, sealFeedToken } from "./calendar-feeds";
 
 const secret = "test-secret-with-at-least-32-characters";
 const payload = {
@@ -30,5 +30,11 @@ describe("calendar feed tokens", () => {
   it("rejects invalid scopes and a member scope without a member ID", async () => {
     await expect(sealFeedToken({ ...payload, scope: "all" } as never, secret)).rejects.toThrow();
     await expect(sealFeedToken({ ...payload, memberId: undefined }, secret)).rejects.toThrow();
+  });
+
+  it("rejects plain HTTP feed requests outside development", () => {
+    expect(isInsecureRequest("http", false)).toBe(true);
+    expect(isInsecureRequest("https", false)).toBe(false);
+    expect(isInsecureRequest("http", true)).toBe(false);
   });
 });

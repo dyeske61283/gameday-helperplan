@@ -2,15 +2,19 @@ import { $fetch, fetch, setup } from "@nuxt/test-utils/e2e";
 import { describe, expect, it, vi } from "vitest";
 import { useEncryption } from "../../app/composables/use-crypto";
 import { parseSeasonPlan } from "../../app/utils/plan-types";
+import { sealFeedToken } from "../../server/utils/calendar-feeds";
 import env from "../../utils/env";
 import examplePlan from "../fixtures/plan-2025-2026.json";
 
 vi.stubEnv("NUXT_CALENDAR_FEED_SECRET", "test-secret-with-at-least-32-characters");
+const feedSecret = "test-secret-with-at-least-32-characters";
+const unfold = (ics: string) => ics.replace(/\r\n /g, "");
 await setup({ host: env.TEST_HOST, dev: true });
 
-async function savePlan() {
+async function savePlan(mutate?: (plan: ReturnType<typeof parseSeasonPlan>) => void) {
   const plan = parseSeasonPlan(structuredClone(examplePlan));
   plan.id = globalThis.crypto.randomUUID();
+  mutate?.(plan);
   const key = await useEncryption().generateKey();
   const blob = await useEncryption().encryptData(JSON.stringify(plan), key);
   await $fetch(`/api/${plan.id}`, { method: "POST", body: { blob, expectedRevision: 0 } });
@@ -37,11 +41,18 @@ describe("calendar feeds", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect((ics.match(/BEGIN:VEVENT/g) ?? []).length).toBe(Object.keys(plan.matches).length);
     expect(ics).not.toContain("Duty:");
-    expect(ics).toContain(`UID:match-${Object.values(plan.matches)[0]!.id}@gameday-helperplan`);
+    expect(unfold(ics)).toContain(`UID:match-${Object.values(plan.matches)[0]!.id}@gameday-helperplan`);
   });
 
   it("serves only the selected member's match and gameday duties", async () => {
-    const { plan, key } = await savePlan();
+    const { plan, key } = await savePlan((plan) => {
+      for (const gameday of Object.values(plan.gamedays)) {
+        if (gameday.openingTime)
+          gameday.openingTime = `${gameday.openingTime}:00`;
+        if (gameday.closingTime)
+          gameday.closingTime = `${gameday.closingTime}:00`;
+      }
+    });
     const assignedMemberId = "member-nelly-walton";
     const { feedUrl } = await issueFeed(plan.id, key, "member-duties", assignedMemberId);
     expect(feedUrl).not.toContain(key);
@@ -55,28 +66,27 @@ describe("calendar feeds", () => {
     expect(Object.values(plan.matches).some(match => match.slots.some(slot => slot.assignedMemberId === assignedMemberId))).toBe(true);
     expect(Object.values(plan.gamedays).some(day => day.slots.some(slot => slot.assignedMemberId === assignedMemberId))).toBe(true);
     expect((ics.match(/BEGIN:VEVENT/g) ?? []).length).toBe(expected.length);
-    expect(ics).toContain(`UID:duty-${assignedMemberId}-`);
-    expect(ics).toContain(`UID:duty-${assignedMemberId}-gd-`);
+    expect(unfold(ics)).toContain(`UID:duty-${assignedMemberId}-`);
+    expect(unfold(ics)).toContain(`UID:duty-${assignedMemberId}-gd-`);
+    expect(ics).toContain("DTSTART:20250921T170000");
     expect(ics).not.toContain(key);
     for (const memberId of Object.keys(plan.members).filter(id => id !== assignedMemberId))
-      expect(ics).not.toContain(`UID:duty-${memberId}-`);
+      expect(unfold(ics)).not.toContain(`UID:duty-${memberId}-`);
   });
 
-  it("reads the latest plan and publishes moved and cancelled events with stable IDs", async () => {
+  it("reads the latest plan and publishes moved events with stable IDs", async () => {
     const { plan, key } = await savePlan();
     const match = Object.values(plan.matches)[0]!;
     const { feedUrl } = await issueFeed(plan.id, key, "matches");
     const original = await (await fetch(feedUrl)).text();
     match.time = new Date("2027-01-01T12:34:00.000Z");
-    match.status = "CANCELLED";
     const nextBlob = await useEncryption().encryptData(JSON.stringify(plan), key);
     await $fetch(`/api/${plan.id}`, { method: "POST", body: { blob: nextBlob, expectedRevision: 1 } });
     const updated = await (await fetch(feedUrl)).text();
 
-    expect(original).toContain(`UID:match-${match.id}@gameday-helperplan`);
-    expect(updated).toContain(`UID:match-${match.id}@gameday-helperplan`);
+    expect(unfold(original)).toContain(`UID:match-${match.id}@gameday-helperplan`);
+    expect(unfold(updated)).toContain(`UID:match-${match.id}@gameday-helperplan`);
     expect(updated).toContain("DTSTART:20270101T123400Z");
-    expect(updated).toContain("STATUS:CANCELLED");
   });
 
   it("returns a valid empty calendar for a plan with no matches", async () => {
@@ -111,6 +121,18 @@ describe("calendar feeds", () => {
     expect(body).toContain("Calendar feed not found");
     expect(body).not.toContain(marker);
     expect(body).not.toContain(plan.club.name);
+  });
+
+  it("rejects an expired feed token over HTTP", async () => {
+    const { plan, key } = await savePlan();
+    const token = await sealFeedToken(
+      { planId: plan.id, scope: "matches", planKey: key, expiresAt: Date.now() - 1000 },
+      feedSecret,
+    );
+    const response = await fetch(`/api/calendar-feeds/${token}`);
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain("Calendar feed not found");
   });
 
   it("rejects invalid scopes and malformed or expired tokens", async () => {

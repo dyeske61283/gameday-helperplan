@@ -1,46 +1,12 @@
-import type { StoredPlan } from "../types/stored-plan.ts";
 import { z } from "zod";
-import env from "../../utils/env.ts";
+import { readStoredPlan } from "../utils/plan-storage.ts";
 
 export default eventHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, z.object({
     id: z.uuid(),
   }).parse);
 
-  const storageName = "plans";
-  const storage = useStorage<StoredPlan>(storageName);
-  let plan: StoredPlan | null = null;
-
-  try {
-    plan = await storage.getItem(id);
-  }
-  catch (error) {
-    if (env.DENO_DEPLOYMENT_ID) {
-      console.error("Deno KV getItem failed, falling back to memory", error);
-      const fallBackInMemoryStorage = useStorage<StoredPlan>();
-      plan = await fallBackInMemoryStorage.getItem(id);
-    }
-    else {
-      console.error("Storage getItem failed on memory", error);
-      throw createError({ statusCode: 500, statusMessage: "Internal Server Error" });
-    }
-  }
-
-  async function hydrateChunks(storedPlan: StoredPlan, planId: string) {
-    if (!storedPlan.chunkCount)
-      return storedPlan;
-    const chunkStorage = useStorage<string>(storageName);
-    const chunks = await Promise.all(
-      Array.from({ length: storedPlan.chunkCount }, (_, index) => chunkStorage.getItem(`${planId}:chunk:${index}`)),
-    );
-    if (chunks.includes(null))
-      throw createError({ statusCode: 500, statusMessage: "Stored plan is incomplete" });
-    storedPlan.blob = chunks.join("");
-    return storedPlan;
-  }
-
-  if (plan)
-    plan = await hydrateChunks(plan, id);
+  const plan = await readStoredPlan(id);
 
   if (!plan) {
     return Response.json({ error: "Plan not found" }, { status: 404 });
@@ -85,9 +51,9 @@ export default eventHandler(async (event) => {
 
     let initialPlan = plan;
     try {
-      const latestPlan = await storage.getItem(id);
+      const latestPlan = await readStoredPlan(id);
       if (latestPlan)
-        initialPlan = await hydrateChunks(latestPlan, id);
+        initialPlan = latestPlan;
     }
     catch (error) {
       console.error("Failed to read latest plan for event stream", error);

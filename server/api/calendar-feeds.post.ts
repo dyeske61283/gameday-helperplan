@@ -1,5 +1,6 @@
 import z from "zod";
-import { decryptPlan, readStoredPlan, sealFeedToken } from "../utils/calendar-feeds.ts";
+import { decryptPlan, isInsecureRequest, logFeedError, sealFeedToken } from "../utils/calendar-feeds.ts";
+import { readStoredPlan } from "../utils/plan-storage.ts";
 
 const RequestSchema = z.discriminatedUnion("scope", [
   z.strictObject({ planId: z.uuid(), planKey: z.string().regex(/^[\w-]{22}$/), scope: z.literal("matches") }),
@@ -24,24 +25,20 @@ export default defineEventHandler(async (event) => {
   if (config.calendarFeedSecret.length < 32) {
     throw createError({ statusCode: 503, statusMessage: "Calendar feeds are unavailable" });
   }
-  if (!import.meta.dev && getRequestProtocol(event, { xForwardedProto: true }) !== "https") {
+  if (isInsecureRequest(getRequestProtocol(event, { xForwardedProto: true }), import.meta.dev)) {
     throw createError({ statusCode: 400, statusMessage: "HTTPS is required" });
   }
 
-  let plan;
-  try {
-    const storedPlan = await readStoredPlan(input.planId);
-    if (!storedPlan)
-      throw createError({ statusCode: 404, statusMessage: "Plan not found" });
-    plan = await decryptPlan(storedPlan.blob, input.planKey);
-    if (plan.id !== input.planId || (input.scope === "member-duties" && !plan.members[input.memberId]))
-      throw createError({ statusCode: 400, statusMessage: "Invalid calendar feed request" });
-  }
-  catch (error) {
-    if (error && typeof error === "object" && "statusCode" in error)
-      throw error;
+  const storedPlan = await readStoredPlan(input.planId);
+  if (!storedPlan)
+    throw createError({ statusCode: 404, statusMessage: "Plan not found" });
+
+  const plan = await decryptPlan(storedPlan.blob, input.planKey).catch((error) => {
+    logFeedError("Calendar feed plan decryption failed", error);
+    return null;
+  });
+  if (!plan || plan.id !== input.planId || (input.scope === "member-duties" && !plan.members[input.memberId]))
     throw createError({ statusCode: 400, statusMessage: "Invalid calendar feed request" });
-  }
 
   const expiresAt = Date.now() + TOKEN_LIFETIME_MS;
   const token = await sealFeedToken({ ...input, expiresAt }, config.calendarFeedSecret);

@@ -1,8 +1,7 @@
 import type { SeasonPlan } from "../../app/utils/plan-types.ts";
-import type { StoredPlan } from "../types/stored-plan.ts";
 import z from "zod";
+import { decryptPlanBlob } from "../../app/utils/plan-crypto.ts";
 import { parseSeasonPlan } from "../../app/utils/plan-types.ts";
-import { STORAGE_PREFIX } from "../types/stored-plan.ts";
 
 const FeedTokenPayloadSchema = z.discriminatedUnion("scope", [
   z.strictObject({
@@ -31,11 +30,6 @@ function fromBase64Url(value: string): Uint8Array {
     throw new Error("Invalid encoded value");
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
   const binary = atob(base64);
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
-}
-
-function fromBase64(value: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(value);
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
@@ -78,35 +72,19 @@ export async function openFeedToken(token: string, secret: string, now = Date.no
   }
 }
 
-export async function readStoredPlan(planId: string): Promise<StoredPlan | null> {
-  const storage = useStorage<StoredPlan>(STORAGE_PREFIX);
-  const storedPlan = await storage.getItem(planId);
-  if (!storedPlan)
-    return null;
-  if (!storedPlan.chunkCount)
-    return storedPlan;
-
-  const chunkStorage = useStorage<string>(STORAGE_PREFIX);
-  const chunks = await Promise.all(Array.from({ length: storedPlan.chunkCount }, (_, index) => chunkStorage.getItem(`${planId}:chunk:${index}`)));
-  if (chunks.includes(null))
-    throw new Error("Stored plan is incomplete");
-  return { ...storedPlan, blob: (chunks as string[]).join("") };
+export async function decryptPlan(blob: string, planKey: string): Promise<SeasonPlan> {
+  return parseSeasonPlan(JSON.parse(await decryptPlanBlob(blob, planKey)));
 }
 
-export async function decryptPlan(blob: string, planKey: string): Promise<SeasonPlan> {
-  if (!/^[\w-]{22}$/.test(planKey))
-    throw new Error("Invalid plan key");
-  const versioned = blob.startsWith("v1.");
-  const bytes = fromBase64(versioned ? blob.slice(3) : blob);
-  const iv = versioned ? bytes.slice(0, 12) : new Uint8Array(12);
-  const ciphertext = versioned ? bytes.slice(12) : bytes;
-  const key = await crypto.subtle.importKey("jwk", {
-    k: planKey,
-    alg: "A128GCM",
-    ext: true,
-    key_ops: ["encrypt", "decrypt"],
-    kty: "oct",
-  }, { name: "AES-GCM", length: 128 }, false, ["decrypt"]);
-  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return parseSeasonPlan(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext)));
+/** HTTPS is enforced outside development; feeds carry bearer tokens. */
+export function isInsecureRequest(protocol: string, isDev: boolean): boolean {
+  return !isDev && protocol !== "https";
+}
+
+/** Log a feed failure without tokens, keys, or plaintext. */
+export function logFeedError(context: string, error: unknown): void {
+  const details = error instanceof Error
+    ? { name: error.name, message: error.message }
+    : { name: "UnknownError" };
+  console.error(context, details);
 }
