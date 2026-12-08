@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Match, SeasonPlan } from "~/utils/plan-types";
 import { toRaw } from "vue";
+import { downloadICS } from "~/composables/use-calendar-feed";
 import { usePlanStore } from "~/stores/plan";
 import { buildCalendarLayout } from "~/utils/calendar-layout";
 import { copyToClipboard } from "~/utils/clipboard";
-import { generateMemberICal } from "~/utils/ical-export";
+import { generateMatchICal } from "~/utils/ical-export";
 import { createPlanLink } from "~/utils/plan-links";
 
 const route = useRoute();
@@ -32,6 +33,11 @@ usePlanInit();
 const planId = computed(() => String(route.params.planId));
 const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
 const shareState = ref<"idle" | "copied" | "failed">("idle");
+const calendarFeed = useCalendarFeed();
+const matchedMember = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  return query ? planStore.membersList.find(member => member.name.toLowerCase().includes(query)) ?? null : null;
+});
 
 function planLink(path = "") {
   const pathname = `/plans/${planId.value}${path}`;
@@ -46,14 +52,6 @@ async function copyShareUrl() {
   }
   catch { shareState.value = "failed"; }
 }
-
-// Computed active member match if search matches a member
-const matchedMember = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-  if (!query)
-    return null;
-  return planStore.membersList.find(m => m.name.toLowerCase().includes(query));
-});
 
 // Filtered Gamedays
 const filteredGamedays = computed(() => {
@@ -103,23 +101,10 @@ function showTimeline(gamedayId?: string) {
     window.location.hash = `gameday-${gamedayId}`;
 }
 
-// Export iCal handler
 function handleExportICal() {
-  if (!matchedMember.value || !planStore.plan)
+  if (!planStore.plan)
     return;
-
-  const shareUrl = typeof window !== "undefined" ? window.location.href : "";
-  const icsContent = generateMemberICal(planStore.plan, matchedMember.value.id, shareUrl);
-
-  const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `duties-${matchedMember.value.name.replace(/\s+/g, "-")}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadICS(generateMatchICal(planStore.plan), `matches-${planStore.plan.season.replace(/[^\w-]+/g, "-")}.ics`);
 }
 
 // Stats computed
@@ -282,6 +267,18 @@ async function saveMatch() {
         <UButton icon="i-lucide-calendar-plus" variant="outline" class="rounded-full" @click="openGamedayForm">
           {{ $t("ui.schedule.createGameday") }}
         </UButton>
+        <UButton icon="i-lucide-calendar-arrow-down" variant="outline" class="rounded-full" @click="handleExportICal">
+          {{ $t("ui.calendarFeeds.downloadMatches") }}
+        </UButton>
+        <UButton
+          v-if="planStore.key"
+          icon="i-lucide-calendar-plus"
+          variant="outline"
+          class="rounded-full"
+          @click="calendarFeed.create(planId, planStore.key, 'matches')"
+        >
+          {{ $t("ui.calendarFeeds.createSubscription") }}
+        </UButton>
         <UButton
           :to="planLink('/assignments')"
           icon="i-lucide-id-card-lanyard"
@@ -307,6 +304,7 @@ async function saveMatch() {
           {{ $t("ui.editPlan") }}
         </UButton>
       </div>
+      <CalendarFeedResult :feed-url="calendarFeed.feedUrl.value" :failed="calendarFeed.failed.value" class="mt-4" />
     </div>
 
     <form v-if="creatingGameday" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveGameday">
@@ -404,7 +402,7 @@ async function saveMatch() {
       </div>
     </div>
 
-    <!-- Filter & Personal "My Duties" Bar -->
+    <!-- Schedule search -->
     <div class="p-4 rounded-2xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800 space-y-4">
       <div class="flex flex-col sm:flex-row gap-4">
         <UInput
@@ -415,23 +413,6 @@ async function saveMatch() {
           class="grow"
           clearable
         />
-
-        <UButton
-          v-if="matchedMember"
-          icon="i-lucide-calendar-arrow-down"
-          color="secondary"
-          variant="solid"
-          class="shrink-0 rounded-xl"
-          @click="handleExportICal"
-        >
-          Export {{ matchedMember.name }}'s Duties (.ics)
-        </UButton>
-      </div>
-
-      <!-- Active Filter Helper Message -->
-      <div v-if="matchedMember" class="text-xs text-secondary-text font-medium flex items-center gap-1.5">
-        <UIcon name="i-lucide-sparkles" class="w-4 h-4" />
-        Filtering duties for <strong>{{ matchedMember.name }}</strong>. Use the button above to sync to Apple Calendar or Google Calendar.
       </div>
     </div>
 
