@@ -419,7 +419,6 @@ async function saveMatch() {
           class="grow"
           clearable
         />
-
       </div>
     </div>
 

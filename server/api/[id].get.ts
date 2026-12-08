@@ -50,16 +50,12 @@ export default eventHandler(async (event) => {
 
   if (getHeader(event, "accept") === "text/event-stream") {
     let isClosed = false;
-    let isPolling = false;
-    let latestRevision = plan.revision ?? 0;
-    let pollTimer: ReturnType<typeof setInterval>;
     const eventStream = createEventStream(event);
     const denoEvent = event as typeof event & {
       runtime?: { deno?: { info?: { completed?: Promise<unknown> } } };
     };
     denoEvent.runtime?.deno?.info?.completed?.catch(error => console.warn("Deno plan stream request closed", error));
 
-<<<<<<< HEAD
     const unsubscribe = subscribeToPlan(id, (update) => {
       if (isClosed)
         return;
@@ -69,17 +65,11 @@ export default eventHandler(async (event) => {
       });
     });
 
-=======
->>>>>>> a6516b0 (fix: avoid broad storage watchers in plan SSE)
     async function closeEventStream() {
       if (isClosed)
         return;
       isClosed = true;
-<<<<<<< HEAD
       unsubscribe();
-=======
-      clearInterval(pollTimer);
->>>>>>> a6516b0 (fix: avoid broad storage watchers in plan SSE)
       try {
         await eventStream.close();
       }
@@ -88,39 +78,8 @@ export default eventHandler(async (event) => {
       }
     }
 
-    // ponytail: one storage read per second per stream; use plan-scoped pub/sub if connection volume makes this costly.
-    pollTimer = setInterval(() => {
-      if (isClosed || isPolling)
-        return;
-      isPolling = true;
-      void (async () => {
-        try {
-          const latestPlan = await storage.getItem(id);
-          if (!latestPlan) {
-            await closeEventStream();
-            return;
-          }
-          const revision = latestPlan.revision ?? 0;
-          if (revision <= latestRevision)
-            return;
-
-          const hydratedPlan = await hydrateChunks(latestPlan, id);
-          await eventStream.push(JSON.stringify({ blob: hydratedPlan.blob, revision }));
-          latestRevision = revision;
-        }
-        catch (error) {
-          console.error("Failed to poll plan updates", error);
-          await closeEventStream();
-        }
-        finally {
-          isPolling = false;
-        }
-      })();
-    }, 1000);
-
     eventStream.onClosed(() => {
       isClosed = true;
-<<<<<<< HEAD
       unsubscribe();
     });
 
@@ -133,12 +92,6 @@ export default eventHandler(async (event) => {
     catch (error) {
       console.error("Failed to read latest plan for event stream", error);
     }
-=======
-      clearInterval(pollTimer);
-    });
-
-    void eventStream.push(JSON.stringify({ blob: plan.blob, revision: latestRevision }));
->>>>>>> a6516b0 (fix: avoid broad storage watchers in plan SSE)
 
     eventStream.push(JSON.stringify({ blob: initialPlan.blob, revision: initialPlan.revision ?? 0 }));
 
