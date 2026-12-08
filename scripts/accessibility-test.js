@@ -21,42 +21,19 @@ const COLOR_MODE_COOKIE = "nuxt-color-mode";
 // resolve; anything listed here needs a narrow, documented reason.
 const INCOMPLETE_ALLOWLIST = [];
 
-// Violations the expanded crawl reaches on the shared plan editor and the
-// assignment picker. They predate this test-only branch and are app-markup
-// changes outside its scope, so they are baselined instead of hiding the whole
-// route from the crawl. Each entry is scoped to one rule on one route: a new
-// rule on these routes, or the same rule on any other route, still fails the
-// run. Delete an entry as soon as the markup is fixed.
-const KNOWN_VIOLATIONS = [
-  { route: "/plans/:planId/assignments", id: "select-name", reason: "the match filter select has no accessible name" },
-  { route: "/plans/:planId/setup", id: "label", reason: "team and member name inputs are unlabelled" },
-  { route: "/plans/:planId/setup", id: "landmark-main-is-top-level", reason: "the editor nests <main> inside the layout <main>" },
-  { route: "/plans/:planId/setup", id: "landmark-no-duplicate-main", reason: "the editor nests <main> inside the layout <main>" },
-  { route: "/plans/:planId/setup", id: "landmark-unique", reason: "the editor nests <main> inside the layout <main>" },
-];
-
 function loadPlanFixture() {
   return JSON.parse(fs.readFileSync(PLAN_FIXTURE_PATH, "utf8"));
 }
 
 async function runAudit(page, name) {
   const pathname = new URL(page.url()).pathname;
-  const normalizedPath = normalizeRoute(page.url());
   console.log(`--- Running accessibility audit for: ${pathname} ${name} ---`);
   const results = await new AxeBuilder({ page })
     .exclude(".nuxt-devtools-panel-content")
     .exclude("nuxt-devtools-frame")
     .analyze();
 
-  const baselined = results.violations.filter(violation =>
-    KNOWN_VIOLATIONS.some(known => known.id === violation.id && known.route === normalizedPath),
-  );
-  const violations = results.violations.filter(violation => !baselined.includes(violation));
-
-  baselined.forEach((violation) => {
-    const known = KNOWN_VIOLATIONS.find(entry => entry.id === violation.id && entry.route === normalizedPath);
-    console.log(`Baselined ${violation.id} on ${pathname} (${violation.nodes.length} node(s)): ${known?.reason}`);
-  });
+  const violations = results.violations;
 
   if (violations.length === 0) {
     console.log(`No accessibility violations found for ${pathname} ${name}!`);
@@ -98,7 +75,6 @@ async function runAudit(page, name) {
 
   return {
     violations: violations.length,
-    baselined: baselined.length,
     incomplete: blockingIncomplete.length,
   };
 }
@@ -257,7 +233,6 @@ function buildPlanRoutes(seededPlanUrl) {
   await context.addCookies([{ name: "i18n_redirected", value: "en", url: baseUrl }]);
   const page = await context.newPage();
   let totalViolations = 0;
-  let totalBaselined = 0;
   let totalIncomplete = 0;
   let auditedRoutes = 0;
 
@@ -278,7 +253,6 @@ function buildPlanRoutes(seededPlanUrl) {
       const light = await auditRoute(page, context, baseUrl, targetUrl, "light");
       const dark = await auditRoute(page, context, baseUrl, targetUrl, "dark");
       totalViolations += light.violations + dark.violations;
-      totalBaselined += light.baselined + dark.baselined;
       totalIncomplete += light.incomplete + dark.incomplete;
       auditedRoutes++;
 
@@ -322,13 +296,9 @@ function buildPlanRoutes(seededPlanUrl) {
   if (totalViolations > 0 || totalIncomplete > 0 || process.exitCode) {
     console.log(`Total violations found: ${totalViolations}`);
     console.log(`Total unresolved checks: ${totalIncomplete}`);
-    if (totalBaselined > 0)
-      console.log(`Total known violations still baselined: ${totalBaselined}`);
     process.exit(1);
   }
   else {
-    if (totalBaselined > 0)
-      console.log(`Baselined known violations: ${totalBaselined} (see KNOWN_VIOLATIONS).`);
     console.log("All accessibility checks passed!");
     process.exit(0);
   }
