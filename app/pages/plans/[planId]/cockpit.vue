@@ -9,6 +9,7 @@ const planStore = usePlanStore();
 const { t } = useI18n();
 const planError = computed(() => planStore.error?.startsWith("ui.") ? t(planStore.error) : planStore.error);
 const calendarFeed = useCalendarFeed();
+watch(() => planStore.selectedMemberId, () => calendarFeed.clear());
 usePlanInit();
 function planLink(path = "") {
   const planId = String(route.params.planId);
@@ -63,13 +64,7 @@ const duties = computed(() => {
           {{ $t("ui.calendarFeeds.createSubscription") }}
         </UButton>
       </div>
-      <div v-if="calendarFeed.feedUrl.value" class="space-y-2">
-        <a :href="calendarFeed.webcalUrl.value ?? undefined" class="text-primary underline">{{ $t("ui.calendarFeeds.openInCalendarApp") }}</a>
-        <UInput :model-value="calendarFeed.feedUrl.value" readonly :aria-label="$t('ui.calendarFeeds.feedUrl')" />
-      </div>
-      <p v-if="calendarFeed.failed.value" role="alert" class="text-sm text-error">
-        {{ $t("ui.calendarFeeds.subscriptionFailed") }}
-      </p>
+      <CalendarFeedResult :feed-url="calendarFeed.feedUrl.value" :failed="calendarFeed.failed.value" />
     </section>
     <div v-if="planStore.error" class="rounded-xl border border-dashed p-8 text-center space-y-3">
       <p>{{ $t('ui.loadPlanFailed') }}</p>

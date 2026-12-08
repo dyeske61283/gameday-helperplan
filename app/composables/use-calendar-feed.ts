@@ -8,16 +8,20 @@ export function downloadICS(ics: string, filename: string): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export function useCalendarFeed() {
   const feedUrl = ref<string | null>(null);
   const failed = ref(false);
 
-  async function create(planId: string, planKey: string, scope: FeedScope, memberId?: string) {
+  function clear() {
     feedUrl.value = null;
     failed.value = false;
+  }
+
+  async function create(planId: string, planKey: string, scope: FeedScope, memberId?: string) {
+    clear();
     try {
       const result = await $fetch<{ feedUrl: string }>("/api/calendar-feeds", {
         method: "POST",
@@ -30,6 +34,5 @@ export function useCalendarFeed() {
     }
   }
 
-  const webcalUrl = computed(() => feedUrl.value?.replace(/^https?:/, "webcal:") ?? null);
-  return { create, feedUrl, webcalUrl, failed };
+  return { create, clear, feedUrl, failed };
 }

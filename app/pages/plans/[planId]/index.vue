@@ -304,13 +304,7 @@ async function saveMatch() {
           {{ $t("ui.editPlan") }}
         </UButton>
       </div>
-      <div v-if="calendarFeed.feedUrl.value" class="mt-4 space-y-2">
-        <a :href="calendarFeed.webcalUrl.value ?? undefined" class="text-primary underline">{{ $t("ui.calendarFeeds.openInCalendarApp") }}</a>
-        <UInput :model-value="calendarFeed.feedUrl.value" readonly :aria-label="$t('ui.calendarFeeds.feedUrl')" />
-      </div>
-      <p v-if="calendarFeed.failed.value" role="alert" class="mt-2 text-sm text-error">
-        {{ $t("ui.calendarFeeds.subscriptionFailed") }}
-      </p>
+      <CalendarFeedResult :feed-url="calendarFeed.feedUrl.value" :failed="calendarFeed.failed.value" class="mt-4" />
     </div>
 
     <form v-if="creatingGameday" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveGameday">
