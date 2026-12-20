@@ -17,10 +17,10 @@ task, and a host that reviews and forwards commits to the remote.
 
 ## Contracts
 
-- **The issue is the task.** No separate brief or handoff files. Triage writes its Agent Brief
-  as an issue comment; `/to-spec` and `/to-tickets` publish issues labelled `ready-for-agent`;
-  the host dumps the whole thread into `.worktrees/.tasks/<id>.md` at dispatch. Offline (no
-  tracker): write the same file by hand.
+- **The issue is the task.** No separate brief or handoff files. The host dumps the issue
+  thread (body + comments) into `.worktrees/.tasks/<id>.md` at dispatch. Offline (no tracker):
+  write the same file by hand. Tracker and label conventions: `docs/agents/issue-tracker.md`
+  and `docs/agents/triage-labels.md`.
 - **Dispatch only ready, unblocked work.** `ready-for-agent` issues whose ticket blockers are
   closed — a ticket graph's frontier. Do not dispatch a parent spec or an issue still in triage.
 - **One issue, one worktree, one agent, one rex session.** Never share a worktree or branch.
@@ -73,13 +73,4 @@ Exact commands ship as the `fanout` skill (install it for host and VM agents).
 
 ## Setup
 
-The `fanout` skill carries the agent-facing procedure. Machine wiring is in the kit's
-`MACHINE-SETUP.md`; the general skill-library workflow and how it composes with this transport
-is in its `WORKFLOW.md`. Add this to `AGENTS.md`:
-
-```md
-### Parallel work
-
-Fan-out (parallel agents in devvm worktrees via rex) is transport around the issue → implement
-→ PR flow; the host reviews and pushes. See `docs/agents/fanout.md`.
-```
+The `fanout` skill carries the agent-facing procedure and machine wiring.
