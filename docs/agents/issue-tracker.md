@@ -1,19 +1,22 @@
 # Issue Tracker: GitHub
 
-GitHub Issues are the canonical issue tracker for this repository. Use the `gh` CLI for issue operations.
+GitHub Issues are the single task tracker for this repository. Use session todos for ephemeral breakdown. Do not use dex.
 
-Dex tasks remain useful as a local planning and execution layer. Publish selected Dex tasks to GitHub Issues when shared labels, collaboration, or durable issue history are needed; do not assume continuous bidirectional synchronization.
+## Task workflow
 
-## Conventions
-
-- Create: `gh issue create --title "..." --body "..."`
-- Read: `gh issue view <number> --comments`
+- Brief: `gh issue create --title "..." --body-file brief.md --label ready-for-agent` (add `--parent N` for sub-issues)
+- Claim: `gh issue edit N --add-assignee @me`
+- Read: `gh issue view N --comments`
 - List: `gh issue list --state open --json number,title,body,labels,comments`
-- Comment: `gh issue comment <number> --body "..."`
-- Labels: `gh issue edit <number> --add-label "..."` or `--remove-label "..."`
-- Close: `gh issue close <number> --comment "..."`
+- Progress: `gh issue comment N --body-file update.md`
+- Labels: `gh issue edit N --add-label "..."` or `--remove-label "..."`
+- Done: PR with `Closes #N`, or `gh issue close N --reason completed --comment "..."`
 
-Infer the repository from `git remote -v`.
+Infer the repository from `git remote -v`. Label vocabulary: `docs/agents/triage-labels.md`.
+
+## Triage and briefs
+
+Triage writes its Agent Brief as an issue comment. `/to-spec` and `/to-tickets` publish issues labelled `ready-for-agent`.
 
 ## Pull Requests As A Triage Surface
 
