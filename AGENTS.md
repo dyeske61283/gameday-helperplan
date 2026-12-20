@@ -2,7 +2,24 @@
 
 ### Issue tracker
 
-GitHub Issues are canonical; Dex remains the local planning layer. See `docs/agents/issue-tracker.md`.
+GitHub Issues are the single task tracker. See `docs/agents/issue-tracker.md`.
+
+### Task workflow
+
+Use `gh` for briefs, claims, progress, and completion:
+
+- Brief: `gh issue create --title "..." --body-file brief.md --label ready-for-agent` (add `--parent N` for sub-issues)
+- Claim: `gh issue edit N --add-assignee @me`
+- Read: `gh issue view N --comments`
+- Progress: `gh issue comment N --body-file update.md`
+- Done: PR with `Closes #N`, or `gh issue close N --reason completed --comment "..."`
+
+Use session todos for ephemeral breakdown; do not use dex.
+
+### Parallel work
+
+Fan-out (parallel agents in devvm worktrees via rex) is transport around the issue → implement
+→ PR flow; the host reviews and pushes. See `docs/agents/fanout.md`.
 
 ### Triage labels
 

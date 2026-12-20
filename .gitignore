@@ -28,6 +28,7 @@ logs
 .impeccable/
 .opencode/
 .worktrees/
+.dex/
 
 # nuLiga snapshots contain personal data (names, ids, officials, emails)
 nuliga_data/

@@ -1,8 +1,8 @@
 # Issue Tracker: GitHub
 
-GitHub Issues are the canonical issue tracker for this repository. Use the `gh` CLI for issue operations.
+GitHub Issues are the single task tracker for this repository. Use the `gh` CLI for task briefs, claims, progress, and completion.
 
-Dex tasks remain useful as a local planning and execution layer. Publish selected Dex tasks to GitHub Issues when shared labels, collaboration, or durable issue history are needed; do not assume continuous bidirectional synchronization.
+Use session todos for ephemeral breakdown. Do not use dex.
 
 ## Conventions
 
