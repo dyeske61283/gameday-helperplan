@@ -58,7 +58,7 @@
     "happy-dom": "^20.11.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
-    "playwright": "1.61.1",
+    "playwright": "^1.66.1",
     "typescript": "6.0.3",
     "vitest": "^4.1.10",
     "vue-tsc": "^3.4.4"
