@@ -67,6 +67,7 @@ export const usePlanStore = defineStore("plan", () => {
   const readOnly = ref(false);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
+  const deleteBlockers = ref<string | null>(null);
   const pendingUpdate = ref<SeasonPlan | null>(null);
   const pendingStorageRevision = ref<number | null>(null);
   const mergeConflicts = ref<PlanMergeConflict[]>([]);
@@ -606,10 +607,12 @@ export const usePlanStore = defineStore("plan", () => {
       return false;
     try {
       deleteTeamOperation(plan.value, teamId, new Date());
+      deleteBlockers.value = null;
       return true;
     }
     catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
+      deleteBlockers.value = err instanceof PlanDomainError ? err.details ?? null : null;
       return false;
     }
   }
@@ -638,10 +641,12 @@ export const usePlanStore = defineStore("plan", () => {
       return false;
     try {
       deleteMemberOperation(plan.value, memberId, new Date());
+      deleteBlockers.value = null;
       return true;
     }
     catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
+      deleteBlockers.value = err instanceof PlanDomainError ? err.details ?? null : null;
       return false;
     }
   }
@@ -757,6 +762,7 @@ export const usePlanStore = defineStore("plan", () => {
     teamsList,
     membersList,
     gamedaysList,
+    deleteBlockers,
     loadExamplePlan,
     loadPlan,
     watchPlan,

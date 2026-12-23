@@ -413,6 +413,8 @@
       "deleteMember": "Mitglied löschen",
       "deleteMemberTitle": "Mitglied löschen?",
       "deleteBlocked": "Löschen noch nicht möglich",
+      "deleteBlockedTeam": "Dieses Team wird noch von Mitgliedern oder Spielen verwendet. Entfernen Sie zuerst diese Verweise.",
+      "deleteBlockedMember": "Dieses Mitglied hat noch zugewiesene Aufgaben. Heben Sie zuerst diese Zuweisungen auf.",
       "confirmDeleteMember": "{name} aus diesem Plan entfernen?",
       "memberDeleted": "Mitglied gelöscht",
       "noMembersFound": "Keine Mitglieder gefunden"

@@ -693,10 +693,12 @@ describe("usePlanStore", () => {
       expect(store.deleteTeam(newTeam.id)).toBe(false);
       expect(store.teams[newTeam.id]).toBeDefined();
       expect(store.members[member.id]?.teamIds).toContain(newTeam.id);
+      expect(store.deleteBlockers).toContain("member");
 
       store.deleteMember(member.id);
       expect(store.deleteTeam(newTeam.id)).toBe(true);
       expect(store.teams[newTeam.id]).toBeUndefined();
+      expect(store.deleteBlockers).toBeNull();
     });
   });
 
