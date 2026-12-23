@@ -43,7 +43,7 @@ import {
 } from "../app/utils/plan-entities.ts";
 import { isIsoDateTime } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
-import { exportPlanDocument, loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
+import { exportPlan, loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
 
 type OptionValue = string | boolean;
 type ParsedArgs = {
@@ -578,7 +578,7 @@ async function dispatchRemote(args: ParsedArgs): Promise<DispatchResult> {
   return { command: "remote update", entity: "plan", action: "update", result, mutated: true };
 }
 
-function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now: Date): DispatchResult {
+async function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now: Date): Promise<DispatchResult> {
   const command = requirePositional(positionals, 0, "command");
   const rest = positionals.slice(1);
 
@@ -588,7 +588,7 @@ function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now
     if (action === "show")
       return { command: "plan show", entity: "plan", action, result: planSummary(plan), mutated: false };
     if (action === "export")
-      return { command: "plan export", entity: "plan", action, result: { out: requireOption(args, "out") }, mutated: false };
+      return { command: "plan export", entity: "plan", action, result: await exportPlan(plan, requireOption(args, "out")), mutated: false };
     if (action === "edit") {
       updatePlanSeason(plan, requireOption(args, "season"), now);
       return { command: "plan edit", entity: "plan", action, result: planSummary(plan), mutated: true };
@@ -909,10 +909,7 @@ async function main(): Promise<void> {
   // eslint-disable-next-line node/no-process-env
   const source = resolvePlanSource(option(args, "file"), process.env.HELPERPLAN_URL);
   const document: PlanDocument = await loadPlanDocument(source);
-  const result = dispatch(document.plan, args.positionals, args, now);
-
-  if (result.command === "plan export")
-    result.result = await exportPlanDocument(document.plan, (result.result as { out: string }).out);
+  const result = await dispatch(document.plan, args.positionals, args, now);
 
   if (result.confirmation) {
     const confirmed = await confirmDeletion(result.confirmation, args);

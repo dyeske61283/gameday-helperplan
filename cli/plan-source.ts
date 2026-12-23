@@ -204,7 +204,7 @@ export type PlanExportResult = {
  * source and keeps `rev` and `lastUpdated` as loaded, so importing the file
  * again is a no-op. A legacy plan is migrated in the exported file only.
  */
-export async function exportPlanDocument(plan: SeasonPlan, out: string): Promise<PlanExportResult> {
+export async function exportPlan(plan: SeasonPlan, out: string): Promise<PlanExportResult> {
   const path = resolve(out);
   await writeAtomically(path, `${JSON.stringify(plan, null, 2)}\n`);
   return { path, rev: plan.rev, schemaVersion: plan.schemaVersion };
