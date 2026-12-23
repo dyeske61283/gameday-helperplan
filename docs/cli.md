@@ -58,6 +58,7 @@ and your intended change untouched.
 helperplan <entity> <add|list|show|edit|delete> [id] [options]
 helperplan <entity> duties <add|list|show|edit|delete> <parentId> [dutyId] [options]
 helperplan <plan-action> [options]
+helperplan remote update --url <shared-url> --file <path>
 ```
 
 Use `--now <ISO timestamp>` for deterministic timestamps and completion runs.
@@ -168,6 +169,29 @@ remains match-scoped. Completion is an explicit command, never a side effect of
 `validate` accepts legacy plans, reports the migrated schema version, and
 checks referential integrity without writing the file. It exits nonzero with
 `VALIDATION` when references are broken.
+
+### Remote update
+
+Push a local decrypted plan file to an existing shared plan without changing
+the encryption key, so the original link keeps decrypting the new revision:
+
+```bash
+helperplan remote update --url "https://example.com/plans/<planId>#key=<key>" --file plan.json
+```
+
+The URL supplies the plan id and key; the file supplies the new content. The
+command fetches the current revision, verifies the key by decrypting the stored
+blob (a wrong key is rejected before anything is written), validates plan
+references, encrypts the file with the same key, and saves through the blob API
+with `expectedRevision`. The local file's `id` is replaced with the URL's plan
+id. `--url` may be omitted when `HELPERPLAN_URL` is set. `--json` follows the
+standard `{ "command": "remote update", "result": { ... } }` shape, with
+`result` carrying `planId`, `revision`, and `url`. To update an existing plan
+without the shared link, use the seed script instead:
+
+```bash
+SEED_BASE_URL=https://example.com SEED_PLAN_KEY=<key> pnpm seed:plan
+```
 
 ## Output and Exit Codes
 

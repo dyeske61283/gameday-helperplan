@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { afterEach, describe, expect, it } from "vitest";
-import { encryptPlanBlob } from "../../app/utils/plan-crypto";
+import { decryptPlanBlob, encryptPlanBlob } from "../../app/utils/plan-crypto";
 
 const root = resolve(import.meta.dirname, "../..");
 const fixturePath = resolve(root, "test/fixtures/legacy-plan-v1.json");
@@ -274,6 +274,96 @@ describe("helperplan CLI", () => {
       expect(conflict.stderr).not.toContain(key);
       expect(parseJson<{ error: { code: string; message: string } }>(conflict.stderr).error.code).toBe("CONFLICT");
       expect(postCount).toBe(2);
+    }
+    finally {
+      await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));
+    }
+  });
+
+  it("updates a remote plan from a local file while preserving the shared key", async () => {
+    const plan = JSON.parse(await readFile(fixturePath, "utf8"));
+    const key = "AAAAAAAAAAAAAAAAAAAAAA";
+    let blob = await encryptPlanBlob(JSON.stringify(plan), key);
+    let revision = 3;
+
+    const server = createServer(async (request, response) => {
+      if (request.method === "GET") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ blob, revision }));
+        return;
+      }
+      if (request.method === "POST") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request)
+          chunks.push(Buffer.from(chunk));
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { blob: string; expectedRevision: number };
+        if (body.expectedRevision !== revision) {
+          response.statusCode = 409;
+          response.setHeader("content-type", "application/json");
+          response.end(JSON.stringify({ data: { expectedRevision: body.expectedRevision, currentRevision: revision } }));
+          return;
+        }
+        blob = body.blob;
+        revision++;
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ blob, revision }));
+      }
+    });
+
+    await new Promise<void>(resolveListen => server.listen(0, "127.0.0.1", resolveListen));
+    const { port } = server.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${port}`;
+    const planId = plan.id;
+
+    const { directory } = await withPlanFile();
+    tempDirectories.push(directory);
+    const localFile = join(directory, "plan.json");
+    const edited = JSON.parse(await readFile(fixturePath, "utf8"));
+    edited.id = "00000000-0000-4000-8000-000000000001";
+    edited.season = "2027/2028";
+    await writeFile(localFile, JSON.stringify(edited));
+
+    try {
+      const beforeBlob = blob;
+      const updated = await run(["remote", "update", "--url", `${origin}/plans/${planId}#key=${key}`, "--file", localFile, "--json"]);
+      expect(updated.status, updated.stderr).toBe(0);
+      expect(updated.stderr).toBe("");
+      expect(revision).toBe(4);
+      expect(blob).not.toBe(beforeBlob);
+      const updatedBlob = blob;
+
+      const output = parseJson<{ command: string; result: { planId: string; revision: number; url: string } }>(updated.stdout);
+      expect(output.result).toMatchObject({ planId, revision: 4 });
+      expect(output.result.url).toBe(`${origin}/plans/${planId}#key=${key}`);
+
+      const decrypted = JSON.parse(await decryptPlanBlob(blob, key)) as { id: string; season: string };
+      expect(decrypted.id).toBe(planId);
+      expect(decrypted.season).toBe("2027/2028");
+
+      const wrongKey = await run(["remote", "update", "--url", `${origin}/plans/${planId}#key=BAAAAAAAAAAAAAAAAAAAAA`, "--file", localFile, "--json"]);
+      expect(wrongKey.status).toBe(1);
+      expect(wrongKey.stdout).toBe("");
+      expect(wrongKey.stderr).not.toContain(key);
+      expect(parseJson<{ error: { code: string } }>(wrongKey.stderr).error.code).toBe("INVALID_PLAN");
+      expect(blob).toBe(updatedBlob);
+
+      const missingKey = await run(["remote", "update", "--url", `${origin}/plans/${planId}`, "--file", localFile, "--json"]);
+      expect(missingKey.status).toBe(1);
+      expect(parseJson<{ error: { code: string } }>(missingKey.stderr).error.code).toBe("INVALID_OPTION");
+
+      const brokenFile = join(directory, "broken.json");
+      const brokenPlan = JSON.parse(await readFile(fixturePath, "utf8"));
+      brokenPlan.members[Object.keys(brokenPlan.members)[0]].teamIds = ["missing-team-id"];
+      await writeFile(brokenFile, JSON.stringify(brokenPlan));
+
+      const broken = await run(["remote", "update", "--url", `${origin}/plans/${planId}#key=${key}`, "--file", brokenFile, "--json"]);
+      expect(broken.status).toBe(1);
+      expect(parseJson<{ error: { code: string } }>(broken.stderr).error.code).toBe("VALIDATION");
+      expect(blob).toBe(updatedBlob);
+
+      const fallback = await run(["remote", "update", "--file", localFile, "--json"], { env: { HELPERPLAN_URL: `${origin}/plans/${planId}#key=${key}` } });
+      expect(fallback.status, fallback.stderr).toBe(0);
+      expect(parseJson<{ result: { revision: number } }>(fallback.stdout).result.revision).toBe(5);
     }
     finally {
       await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));

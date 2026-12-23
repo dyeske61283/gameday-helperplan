@@ -21,6 +21,7 @@ _helperplan() {
     'unassign:Clear a duty assignment'
     'auto-assign:Auto-assign match duties'
     'complete-assignments:Complete duties after gameday closing'
+    'remote:Update a remote plan from a local file'
   )
   entities=(plan club teams members skills gamedays matches config roles locations)
   actions=(add list show edit delete duties)
@@ -55,6 +56,7 @@ _helperplan() {
     '--gameday[Gameday ID]:gameday:'
     '--team-ids[Comma-separated team IDs]:ids:'
     '--skill-ids[Comma-separated skill IDs]:ids:'
+    '--url[Shared plan URL with #key=]:url:'
   )
   boolean_flags=(
     '--json[Machine-readable JSON output]'
@@ -83,6 +85,7 @@ _helperplan() {
         auto-assign) _values 'scope' match ;;
         validate|complete-assignments) ;;
         assign|unassign) _values 'option' --match --gameday --duty --member --json --now ;;
+        remote) _values 'action' update ;;
         *) _describe 'action' actions ;;
       esac
       ;;
