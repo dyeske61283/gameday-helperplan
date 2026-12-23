@@ -162,7 +162,7 @@ async function deleteMember() {
   if (!member?.id)
     return;
   if (!planStore.deleteMember(member.id)) {
-    toast.add({ title: t("ui.teams.deleteBlocked"), description: planStore.error ?? undefined, color: "error" });
+    toast.add({ title: t("ui.teams.deleteBlocked"), description: [t("ui.teams.deleteBlockedMember"), planStore.deleteBlockers].filter(Boolean).join(" "), color: "error" });
     return;
   }
   isDeleteConfirmationOpen.value = false;
@@ -202,7 +202,7 @@ async function saveTeam() {
 
 async function deleteTeam(teamId: string) {
   if (!planStore.deleteTeam(teamId)) {
-    toast.add({ title: t("ui.teams.deleteBlocked"), description: planStore.error ?? undefined, color: "error" });
+    toast.add({ title: t("ui.teams.deleteBlocked"), description: [t("ui.teams.deleteBlockedTeam"), planStore.deleteBlockers].filter(Boolean).join(" "), color: "error" });
     return;
   }
   await autoSave(t("ui.teamDeleted"));

@@ -413,6 +413,8 @@
       "deleteMember": "Delete Member",
       "deleteMemberTitle": "Delete member?",
       "deleteBlocked": "Cannot delete yet",
+      "deleteBlockedTeam": "This team is still used by members or matches. Remove those references first.",
+      "deleteBlockedMember": "This member still has assigned duties. Unassign them first.",
       "confirmDeleteMember": "Remove {name} from this plan?",
       "memberDeleted": "Member deleted",
       "noMembersFound": "No members found"

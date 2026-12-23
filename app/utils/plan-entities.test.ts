@@ -54,6 +54,17 @@ function expectDomainError(run: () => void, code: PlanDomainError["code"], messa
   }
 }
 
+function captureDomainError(run: () => void): PlanDomainError {
+  try {
+    run();
+    throw new Error("Expected the operation to fail");
+  }
+  catch (error) {
+    expect(error).toBeInstanceOf(PlanDomainError);
+    return error as PlanDomainError;
+  }
+}
+
 describe("plan entity operations", () => {
   it("adds and partially edits entities with generated IDs and supplied timestamps", () => {
     const plan = fixture();
@@ -156,6 +167,13 @@ describe("plan entity operations", () => {
     expectDomainError(() => deleteMatch(plan, "match-1"), "REFERENCE_CONFLICT", "unlink the match from its gameday first");
     expectDomainError(() => deleteGameday(plan, "gameday-1"), "REFERENCE_CONFLICT", "gamedays edit gameday-1 --match-ids \"\"");
     expectDomainError(() => deleteDuty(plan, "match", "match-1", "match-slot-assigned"), "REFERENCE_CONFLICT", "assigned; unassign it first");
+  });
+
+  it("carries blocking reference details for the UI on deletion conflicts", () => {
+    const plan = fixture();
+
+    expect(captureDomainError(() => deleteTeam(plan, "team-1")).details).toContain("member eligible (teamIds)");
+    expect(captureDomainError(() => deleteMember(plan, "eligible")).details).toContain("duty gameday-1/gameday-slot-1");
   });
 
   it("allows deletion after references and occupancy are resolved", () => {

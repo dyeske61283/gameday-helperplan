@@ -84,7 +84,9 @@ function addTeam() {
 }
 
 function removeTeam(teamId: string) {
-  planStore.deleteTeam(teamId);
+  if (!planStore.deleteTeam(teamId)) {
+    toast.add({ title: t("ui.teams.deleteBlocked"), description: [t("ui.teams.deleteBlockedTeam"), planStore.deleteBlockers].filter(Boolean).join(" "), color: "error" });
+  }
 }
 
 function addMember() {
@@ -96,7 +98,9 @@ function addMember() {
 }
 
 function removeMember(memberId: string) {
-  planStore.deleteMember(memberId);
+  if (!planStore.deleteMember(memberId)) {
+    toast.add({ title: t("ui.teams.deleteBlocked"), description: [t("ui.teams.deleteBlockedMember"), planStore.deleteBlockers].filter(Boolean).join(" "), color: "error" });
+  }
 }
 
 function validate() {

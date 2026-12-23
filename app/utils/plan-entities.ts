@@ -20,15 +20,17 @@ type ReferenceBlocker = { type: string; id: string; field: string };
 
 export class PlanDomainError extends Error {
   readonly code: PlanDomainErrorCode;
+  readonly details?: string;
 
-  constructor(code: PlanDomainErrorCode, message: string) {
+  constructor(code: PlanDomainErrorCode, message: string, details?: string) {
     super(message);
     this.code = code;
+    this.details = details;
   }
 }
 
-function fail(code: PlanDomainErrorCode, message: string): never {
-  throw new PlanDomainError(code, message);
+function fail(code: PlanDomainErrorCode, message: string, details?: string): never {
+  throw new PlanDomainError(code, message, details);
 }
 
 function requireName(value: string, label: string): string {
@@ -242,8 +244,10 @@ export function deleteTeam(plan: SeasonPlan, teamId: string, now = new Date()): 
     if (match.helperTeamId === teamId)
       references.push({ type: "match", id: match.id, field: "helperTeamId" });
   }
-  if (references.length)
-    fail("REFERENCE_CONFLICT", `Cannot delete team ${teamId}: referenced by ${blockers(references)}`);
+  if (references.length) {
+    const details = blockers(references);
+    fail("REFERENCE_CONFLICT", `Cannot delete team ${teamId}: referenced by ${details}`, details);
+  }
   delete plan.teams[teamId];
   touch(plan, now);
 }
@@ -333,8 +337,10 @@ export function deleteMember(plan: SeasonPlan, memberId: string, now = new Date(
         references.push({ type: "duty", id: `${gamedayId}/${slot.id}`, field: "assignedMemberId" });
     }
   }
-  if (references.length)
-    fail("REFERENCE_CONFLICT", `Cannot delete member ${memberId}: assigned to ${blockers(references)}`);
+  if (references.length) {
+    const details = blockers(references);
+    fail("REFERENCE_CONFLICT", `Cannot delete member ${memberId}: assigned to ${details}`, details);
+  }
   delete plan.members[memberId];
   touch(plan, now);
 }
