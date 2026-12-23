@@ -369,4 +369,81 @@ describe("helperplan CLI", () => {
       await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));
     }
   });
+
+  it("exports a remote plan and round-trips export → validate → remote update as a no-op", async () => {
+    const plan = JSON.parse(await readFile(fixturePath, "utf8"));
+    const key = "AAAAAAAAAAAAAAAAAAAAAA";
+    let blob = await encryptPlanBlob(JSON.stringify(plan), key);
+    let revision = 3;
+
+    const server = createServer(async (request, response) => {
+      response.setHeader("content-type", "application/json");
+      if (request.method === "GET") {
+        response.end(JSON.stringify({ blob, revision }));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of request)
+        chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { blob: string; expectedRevision: number };
+      if (body.expectedRevision !== revision) {
+        response.statusCode = 409;
+        response.end(JSON.stringify({ data: { expectedRevision: body.expectedRevision, currentRevision: revision } }));
+        return;
+      }
+      blob = body.blob;
+      revision++;
+      response.end(JSON.stringify({ blob, revision }));
+    });
+
+    await new Promise<void>(resolveListen => server.listen(0, "127.0.0.1", resolveListen));
+    const { port } = server.address() as AddressInfo;
+    const env = { HELPERPLAN_URL: `http://127.0.0.1:${port}/plans/${plan.id}#key=${key}` };
+    const { directory } = await withPlanFile();
+    tempDirectories.push(directory);
+    const out = join(directory, "season.json");
+
+    async function json(args: string[], runEnv: Record<string, string> = env) {
+      const result = await run([...args, "--json"], { env: runEnv });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).toBe("");
+      return parseJson<{ command: string; result: any }>(result.stdout);
+    }
+
+    try {
+      // An edit made elsewhere (the UI) must be in the export, not a stale local copy.
+      await json(["teams", "add", "--name", "Remote Team"]);
+      const before = JSON.parse(await decryptPlanBlob(blob, key)) as { rev: number };
+
+      const exported = await json(["plan", "export", "--out", out]);
+      expect(exported).toEqual({ command: "plan export", result: { path: out, rev: before.rev, schemaVersion: 2 } });
+      expect(revision).toBe(4);
+      expect(await readdir(directory)).toEqual(["plan.json", "season.json"]);
+      const file = JSON.parse(await readFile(out, "utf8"));
+      expect(file.schemaVersion).toBe(2);
+      expect(Object.values(file.teams).map((team: { name: string }) => team.name)).toContain("Remote Team");
+
+      expect((await json(["validate", "--file", out], {})).result.valid).toBe(true);
+      await json(["remote", "update", "--file", out]);
+      expect(JSON.parse(await decryptPlanBlob(blob, key))).toEqual(before);
+
+      const again = join(directory, "again.json");
+      await json(["plan", "export", "--out", again]);
+      expect(await readFile(again, "utf8")).toBe(await readFile(out, "utf8"));
+    }
+    finally {
+      await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));
+    }
+  });
+
+  it("requires --out for plan export", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+
+    const missing = await run(["plan", "export", "--file", file, "--json"]);
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toBe("");
+    expect(parseJson<{ error: { code: string } }>(missing.stderr).error.code).toBe("USAGE");
+    expect(await readdir(directory)).toEqual(["plan.json"]);
+  });
 });

@@ -57,6 +57,7 @@ _helperplan() {
     '--team-ids[Comma-separated team IDs]:ids:'
     '--skill-ids[Comma-separated skill IDs]:ids:'
     '--url[Shared plan URL with #key=]:url:'
+    '--out[Exported plan file path]:file:_files'
   )
   boolean_flags=(
     '--json[Machine-readable JSON output]'
@@ -81,7 +82,8 @@ _helperplan() {
     action)
       case $words[2] in
         config) _describe 'config type' config_types ;;
-        plan|club) _values 'action' show edit list ;;
+        plan) _values 'action' show edit export ;;
+        club) _values 'action' show edit list ;;
         auto-assign) _values 'scope' match ;;
         validate|complete-assignments) ;;
         assign|unassign) _values 'option' --match --gameday --duty --member --json --now ;;
