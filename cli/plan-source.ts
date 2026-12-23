@@ -3,6 +3,7 @@ import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
 import { decryptPlanBlob, encryptPlanBlob } from "../app/utils/plan-crypto.ts";
+import { validatePlanReferences } from "../app/utils/plan-entities.ts";
 import { parseSeasonPlan } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
 
@@ -15,6 +16,7 @@ export type RemotePlanSource = {
   kind: "remote";
   apiUrl: string;
   key: string;
+  planId: string;
   revision: number;
 };
 
@@ -56,6 +58,7 @@ function parseRemoteSource(value: string): RemotePlanSource {
     kind: "remote",
     apiUrl: new URL(`/api/${planId}`, url.origin).toString(),
     key,
+    planId,
     revision: 0,
   };
 }
@@ -160,12 +163,17 @@ export async function savePlanDocument(document: PlanDocument, now: Date): Promi
   }
 
   const blob = await encryptPlanBlob(JSON.stringify(validated), document.source.key);
+  document.source.revision = await postRemotePlan(document.source.apiUrl, blob, document.source.revision);
+}
+
+/** POST an encrypted blob with the expected-revision CAS and return the new revision. */
+async function postRemotePlan(apiUrl: string, blob: string, expectedRevision: number): Promise<number> {
   let response: Response;
   try {
-    response = await globalThis.fetch(document.source.apiUrl, {
+    response = await globalThis.fetch(apiUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ blob, expectedRevision: document.source.revision }),
+      body: JSON.stringify({ blob, expectedRevision }),
     });
   }
   catch (error) {
@@ -182,8 +190,72 @@ export async function savePlanDocument(document: PlanDocument, now: Date): Promi
     throw new CliError("REMOTE_ERROR", `Remote plan save failed with status ${response.status}`);
 
   const payload = await response.json().catch(() => null) as { revision?: unknown } | null;
-  if (typeof payload?.revision === "number")
-    document.source.revision = payload.revision;
+  return typeof payload?.revision === "number" ? payload.revision : expectedRevision + 1;
+}
+
+export type RemoteUpdateResult = {
+  planId: string;
+  revision: number;
+  url: string;
+};
+
+/**
+ * Push a local decrypted plan file to an existing remote shared plan, reusing
+ * the URL's key so the original link keeps decrypting the new revision. Verifies
+ * the key by decrypting the current remote blob before writing.
+ */
+export async function updateRemotePlan(remoteUrl: string, file: string): Promise<RemoteUpdateResult> {
+  const source = parseRemoteSource(remoteUrl);
+
+  let content: string;
+  try {
+    content = await readFile(file, "utf8");
+  }
+  catch (error) {
+    throw new CliError("NOT_FOUND", `Could not read plan file ${file}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  let input: unknown;
+  try {
+    input = JSON.parse(content);
+  }
+  catch {
+    throw new CliError("MALFORMED_JSON", `Plan file is not valid JSON: ${file}`);
+  }
+
+  const plan = parsePlan(input);
+  plan.id = source.planId;
+
+  const issues = validatePlanReferences(plan);
+  if (issues.length)
+    throw new CliError("VALIDATION", `Plan is invalid: ${issues.join("; ")}`);
+
+  let response: Response;
+  try {
+    response = await globalThis.fetch(source.apiUrl, { headers: { accept: "application/json" } });
+  }
+  catch (error) {
+    throw new CliError("REMOTE_ERROR", `Could not reach the remote plan server: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (response.status === 404)
+    throw new CliError("NOT_FOUND", "Remote plan not found; create it with seed:plan first");
+  if (!response.ok)
+    throw new CliError("REMOTE_ERROR", `Remote plan request failed with status ${response.status}`);
+
+  const payload = await response.json().catch(() => null) as { blob?: unknown; revision?: unknown } | null;
+  if (!payload || typeof payload.blob !== "string")
+    throw new CliError("INVALID_PLAN", "Remote plan response did not include an encrypted blob");
+
+  await decryptPlanBlob(payload.blob, source.key).catch(() => {
+    throw new CliError("INVALID_PLAN", "The shared URL key does not decrypt the remote plan; wrong key");
+  });
+
+  const revision = typeof payload.revision === "number" ? payload.revision : 0;
+  const blob = await encryptPlanBlob(JSON.stringify(plan), source.key);
+  const nextRevision = await postRemotePlan(source.apiUrl, blob, revision);
+
+  const origin = new URL(source.apiUrl).origin;
+  return { planId: source.planId, revision: nextRevision, url: `${origin}/plans/${source.planId}#key=${source.key}` };
 }
 
 async function writeAtomically(file: string, content: string): Promise<void> {

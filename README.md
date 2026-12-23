@@ -76,6 +76,15 @@ The encryption key is generated locally and only appears in the printed link.
 Treat that link as a bearer secret. GitHub Actions runs the same command for
 E2E deployments and publishes the link in the workflow summary.
 
+Re-seeding the same plan would generate a new key and silently break every
+shared link, so it is refused unless you supply the existing key:
+
+```bash
+SEED_BASE_URL=https://your-deployment.example SEED_PLAN_KEY=<key> pnpm seed:plan
+```
+
+Pass `--json` for machine-readable `{ "planId", "revision", "url" }` output.
+
 ### Maintainer CLI
 
 `helperplan` operates on local decrypted plans and remote encrypted shared

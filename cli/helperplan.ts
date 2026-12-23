@@ -43,7 +43,7 @@ import {
 } from "../app/utils/plan-entities.ts";
 import { isIsoDateTime } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
-import { loadPlanDocument, resolvePlanSource, savePlanDocument } from "./plan-source.ts";
+import { loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
 
 type OptionValue = string | boolean;
 type ParsedArgs = {
@@ -90,6 +90,7 @@ const VALUE_OPTIONS = new Set([
   "gameday",
   "team-ids",
   "skill-ids",
+  "url",
 ]);
 
 const BOOLEAN_OPTIONS = new Set([
@@ -563,6 +564,19 @@ function dispatchConfig(plan: SeasonPlan, kind: "roles" | "locations", positiona
   throw new CliError("USAGE", `Unknown config ${kind} action: ${action}`);
 }
 
+async function dispatchRemote(args: ParsedArgs): Promise<DispatchResult> {
+  const action = requirePositional(args.positionals, 1, "remote action");
+  assertMaxPositionals(args.positionals, 2, "remote update --url <shared-url> --file <path>");
+  if (action !== "update")
+    throw new CliError("USAGE", `Unknown remote action: ${action}`);
+  // eslint-disable-next-line node/no-process-env
+  const url = option(args, "url") ?? process.env.HELPERPLAN_URL;
+  if (!url)
+    throw new CliError("USAGE", "Missing required option --url (or set HELPERPLAN_URL)");
+  const result = await updateRemotePlan(url, requireOption(args, "file"));
+  return { command: "remote update", entity: "plan", action: "update", result, mutated: true };
+}
+
 function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now: Date): DispatchResult {
   const command = requirePositional(positionals, 0, "command");
   const rest = positionals.slice(1);
@@ -758,6 +772,11 @@ function writeHuman(result: DispatchResult): void {
     process.stdout.write(`${action === "assign" ? "Assigned" : "Unassigned"} ${summary.dutyId} (${summary.scope} ${summary.parentId})${action === "assign" ? ` to ${summary.assignedMemberId}` : ""}.\n`);
     return;
   }
+  if (action === "update") {
+    const summary = result.result as { planId: string; revision: number; url: string };
+    process.stdout.write(`Updated plan ${summary.planId} (revision ${summary.revision}).\n${summary.url}\n`);
+    return;
+  }
   if (action === "add" || action === "edit" || action === "delete") {
     const verb = action === "add" ? "Added" : action === "edit" ? "Updated" : "Deleted";
     const id = action === "delete" ? (result.result as { id: string }).id : idOf(result.result);
@@ -829,9 +848,16 @@ Plan actions:
   auto-assign match <matchId> [--no-balance-duty-counts] [--no-exclude-conflicts]
   complete-assignments
 
+Remote update:
+  remote update --url <shared-url> --file <path>
+    Push a local decrypted plan file to an existing shared plan, reusing the
+    URL's key so the original link keeps decrypting the new revision.
+    --url defaults to HELPERPLAN_URL when omitted.
+
 Examples:
   helperplan teams add --name "Men 1" --file plan.json
   HELPERPLAN_URL="https://example.com/plans/<id>#key=<key>" helperplan teams list
+  helperplan remote update --url "https://example.com/plans/<id>#key=<key>" --file plan.json
   helperplan auto-assign match match-1 --file plan.json --now 2026-10-25T12:00:00Z
 `;
 
@@ -860,6 +886,16 @@ async function main(): Promise<void> {
 
   const json = flag(args, "json");
   const now = parseNow(args);
+
+  if (args.positionals[0] === "remote") {
+    const result = await dispatchRemote(args);
+    if (json)
+      process.stdout.write(`${JSON.stringify({ command: result.command, result: result.result })}\n`);
+    else
+      writeHuman(result);
+    return;
+  }
+
   // eslint-disable-next-line node/no-process-env
   const source = resolvePlanSource(option(args, "file"), process.env.HELPERPLAN_URL);
   const document: PlanDocument = await loadPlanDocument(source);
