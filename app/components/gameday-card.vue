@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Gameday, Location, Match, Member, Role, Slot, Team } from "../utils/plan-types";
+import { isDutyOccupied } from "../utils/plan-entities";
 import { createPlanLink } from "../utils/plan-links";
 
 const props = defineProps<{
@@ -13,7 +14,12 @@ const props = defineProps<{
   planId: string;
   planKey?: string | null;
 }>();
-const emit = defineEmits<{ createMatch: [] }>();
+const emit = defineEmits<{
+  createMatch: [];
+  addDuty: [];
+  editDuty: [slot: Slot];
+  deleteDuty: [slot: Slot];
+}>();
 const { t } = useI18n();
 
 const gamedayMatches = computed<Match[]>(() => {
@@ -65,6 +71,10 @@ function isAssigned(slot: Slot) {
   return !!slot.assignedMemberId || !!slot.customHelperName;
 }
 
+function helperTeamName(match: Match) {
+  return match.helperTeamId ? props.teams[match.helperTeamId]?.name || match.helperTeamId : t("ui.schedule.noHelperTeam");
+}
+
 function matchLink(matchId: string) {
   const pathname = `/plans/${props.planId}/matches/${matchId}`;
   return props.planKey ? createPlanLink(props.planId, props.planKey, pathname) : pathname;
@@ -111,11 +121,58 @@ function matchLink(matchId: string) {
         <UBadge variant="soft" color="primary" size="md">
           {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
         </UBadge>
+        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('addDuty')">
+          {{ t("ui.duties.addGamedayDuty") }}
+        </UButton>
         <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
           {{ t("ui.schedule.createMatch") }}
         </UButton>
       </div>
     </div>
+
+    <!-- Gameday-wide duties -->
+    <section v-if="gameday.slots.length" :aria-label="$t('ui.duties.gamedayDuties')" class="space-y-2 border-b border-neutral-200 p-5 dark:border-neutral-800">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-on-surface-muted">
+        {{ t("ui.duties.gamedayDuties") }}
+      </h3>
+      <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+        <li
+          v-for="slot in gameday.slots"
+          :key="slot.id"
+          class="flex items-center justify-between gap-2 rounded-md p-2.5 text-xs"
+          :class="isDutyOccupied(slot) ? '' : 'bg-amber-500/5 text-amber-800 dark:text-amber-400'"
+        >
+          <div class="space-y-0.5 overflow-hidden">
+            <span class="font-semibold block text-on-surface-muted text-xs uppercase tracking-wider">
+              {{ getRoleName(slot.roleId) }}
+            </span>
+            <span class="font-medium truncate block" :class="isDutyOccupied(slot) ? 'text-on-surface' : 'italic opacity-80'">
+              {{ isDutyOccupied(slot) ? getMemberName(slot) : t("ui.open") }}
+            </span>
+          </div>
+          <div role="group" :aria-label="$t('ui.duties.dutyActions')" class="flex shrink-0 gap-1">
+            <UButton
+              icon="i-lucide-pencil"
+              size="sm"
+              variant="ghost"
+              color="neutral"
+              :aria-label="$t('ui.duties.editDuty')"
+              :disabled="isDutyOccupied(slot)"
+              @click="emit('editDuty', slot)"
+            />
+            <UButton
+              icon="i-lucide-trash"
+              size="sm"
+              variant="ghost"
+              color="error"
+              :aria-label="$t('ui.duties.removeDuty')"
+              :disabled="isDutyOccupied(slot)"
+              @click="emit('deleteDuty', slot)"
+            />
+          </div>
+        </li>
+      </ul>
+    </section>
 
     <!-- Match Rows -->
     <div class="divide-y divide-neutral-100 dark:divide-neutral-800/60 p-4 space-y-4">
@@ -141,17 +198,20 @@ function matchLink(matchId: string) {
           </NuxtLink>
 
           <!-- Helper Team Pill -->
-          <div v-if="match.helperTeamId" class="flex items-center gap-1.5 text-xs text-on-surface-variant">
+          <div class="flex items-center gap-1.5 text-xs text-on-surface-variant">
             <UIcon name="i-lucide-shield" class="w-4 h-4 text-primary" />
             <span>{{ t("dashboard.duty_team") }}:</span>
-            <span class="font-semibold text-primary">
-              {{ teams[match.helperTeamId]?.name || match.helperTeamId }}
+            <span :class="match.helperTeamId ? 'font-semibold text-primary' : 'font-normal'">
+              {{ helperTeamName(match) }}
             </span>
           </div>
         </div>
 
         <!-- Duty Slots Pill Grid -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+        <p v-if="!match.slots.length" class="text-sm text-on-surface-variant">
+          {{ t("ui.match.thisFixtureHasNoHelperDuties") }}
+        </p>
+        <div v-else class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
           <div
             v-for="slot in match.slots"
             :key="slot.id"

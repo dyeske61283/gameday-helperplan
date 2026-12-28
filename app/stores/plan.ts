@@ -1,4 +1,4 @@
-import type { AutoAssignOptions } from "../utils/helper-assignment";
+import type { AutoAssignOptions, DutyRef, DutyScope } from "../utils/helper-assignment";
 import type { PlanMergeConflict } from "../utils/plan-merge";
 import type {
   Gameday,
@@ -8,6 +8,7 @@ import type {
   NewPlanMetadata,
   Role,
   SeasonPlan,
+  Slot,
   Team,
 } from "../utils/plan-types";
 import { useLocalStorage } from "@vueuse/core";
@@ -17,11 +18,13 @@ import examplePlan from "../../test/fixtures/plan-2025-2026.json";
 import { useDecryption, useEncryption } from "../composables/use-crypto";
 import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment } from "../utils/helper-assignment";
 import {
-  addDuty,
+  addDuties as addDutiesOperation,
+  addDuty as addDutyOperation,
   addGameday as addGamedayOperation,
   addMatch as addMatchOperation,
   addMember as addMemberOperation,
   addTeam as addTeamOperation,
+  deleteDuty as deleteDutyOperation,
   deleteMember as deleteMemberOperation,
   deleteTeam as deleteTeamOperation,
   PlanDomainError,
@@ -29,6 +32,7 @@ import {
   replaceRoles,
   setMatchHelperTeam,
   updateClub,
+  updateDuty as updateDutyOperation,
   updateGameday as updateGamedayOperation,
   updateMember as updateMemberOperation,
   updatePlanSeason,
@@ -56,6 +60,18 @@ function saveErrorKey(err: unknown): string {
 function scheduleError(err: unknown): Error {
   if (err instanceof PlanDomainError)
     return new Error(err.code === "NOT_FOUND" ? "ui.schedule.referenceInvalid" : "ui.schedule.invalidDetails");
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+/**
+ * Map duty-operation failures to the duty editor's translation keys.
+ * Scope is the only validation rule when creating or re-rolling a duty.
+ */
+function dutyError(err: unknown): Error {
+  if (err instanceof PlanDomainError) {
+    const key = err.code === "VALIDATION" ? "ui.duties.scopeMismatch" : err.code === "NOT_FOUND" ? "ui.duties.gone" : "ui.duties.occupied";
+    return new Error(key);
+  }
   return err instanceof Error ? err : new Error(String(err));
 }
 
@@ -576,7 +592,7 @@ export const usePlanStore = defineStore("plan", () => {
     try {
       match = addMatchOperation(target, { ...data, time: new Date(data.time) });
       for (const roleId of data.roleIds ?? [])
-        addDuty(target, "match", match.id, { roleId });
+        addDutyOperation(target, "match", match.id, { roleId });
       updateGamedayOperation(target, gameday.id, { matchIds: [...gameday.matchIds, match.id] });
       return match;
     }
@@ -648,6 +664,53 @@ export const usePlanStore = defineStore("plan", () => {
       error.value = err instanceof Error ? err.message : String(err);
       deleteBlockers.value = err instanceof PlanDomainError ? err.details ?? null : null;
       return false;
+    }
+  }
+
+  // --- Domain Methods: Duties (the same operations the CLI uses) ---
+
+  function addDuty(ref: { scope: DutyScope; parentId: string }, roleId: string, target = plan.value): Slot {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return addDutyOperation(target, ref.scope, ref.parentId, { roleId }, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  function updateDuty(ref: DutyRef, roleId: string, target = plan.value): Slot {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return updateDutyOperation(target, ref.scope, ref.parentId, ref.dutyId, { roleId }, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  function deleteDuty(ref: DutyRef, target = plan.value): void {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      deleteDutyOperation(target, ref.scope, ref.parentId, ref.dutyId, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  /** Add every role to every parent, skipping parents that already have the role. */
+  function addDuties(scope: DutyScope, parentIds: string[], roleIds: string[], target = plan.value): Slot[] {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return addDutiesOperation(target, scope, parentIds, roleIds, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
     }
   }
 
@@ -783,6 +846,10 @@ export const usePlanStore = defineStore("plan", () => {
     updateMember,
     deleteMember,
     assignHelperTeam,
+    addDuty,
+    updateDuty,
+    deleteDuty,
+    addDuties,
     assignMemberToSlot,
     claimSlot,
     clearMatchSlots,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Match, SeasonPlan } from "~/utils/plan-types";
+import type { Match, SeasonPlan, Slot } from "~/utils/plan-types";
 import { toRaw } from "vue";
 import { downloadICS } from "~/composables/use-calendar-feed";
 import { usePlanStore } from "~/stores/plan";
@@ -29,6 +29,13 @@ const matchRoleIds = ref<string[]>([]);
 const matchError = ref("");
 
 usePlanInit();
+
+// Gameday duties are edited through one shared role picker; its options follow the duty's scope.
+const dutySlots = useDutySlots();
+const dutyDialogTitle = computed(() => t(dutySlots.draft.value?.dutyId ? "ui.duties.editDuty" : "ui.duties.addGamedayDuty"));
+function gamedayDutyRef(gamedayId: string, slot: Slot) {
+  return { scope: "gameday" as const, parentId: gamedayId, dutyId: slot.id };
+}
 
 const planId = computed(() => String(route.params.planId));
 const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
@@ -442,6 +449,9 @@ async function saveMatch() {
           :members="planStore.members"
           :plan-id="planId"
           :plan-key="planStore.key"
+          @add-duty="dutySlots.openAdd('gameday', gameday.id)"
+          @edit-duty="dutySlots.openEdit(gamedayDutyRef(gameday.id, $event))"
+          @delete-duty="dutySlots.remove(gamedayDutyRef(gameday.id, $event))"
           @create-match="openMatchForm(gameday.id)"
         />
         <form v-if="creatingMatchFor === gameday.id" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveMatch">
@@ -561,5 +571,17 @@ async function saveMatch() {
         {{ $t("ui.common.clearFilters") }}
       </UButton>
     </div>
+
+    <DutyRoleModal
+      :open="dutySlots.draft.value !== null"
+      :title="dutyDialogTitle"
+      :scope="dutySlots.draft.value?.scope ?? 'gameday'"
+      :roles="dutySlots.draftRoles.value"
+      :role-id="dutySlots.roleId.value"
+      :error="dutySlots.error.value"
+      @update:open="open => !open && dutySlots.close()"
+      @update:role-id="dutySlots.roleId.value = $event"
+      @submit="dutySlots.saveDraft"
+    />
   </UContainer>
 </template>

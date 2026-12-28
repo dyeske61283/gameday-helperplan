@@ -2,6 +2,7 @@ import type { SeasonPlan } from "./plan-types";
 import { describe, expect, it } from "vitest";
 import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
 import {
+  addDuties,
   addDuty,
   addGameday,
   addLocation,
@@ -239,6 +240,36 @@ describe("plan entity operations", () => {
     plan.matches["match-1"]!.helperTeamId = helperTeam.id;
 
     expectDomainError(() => deleteTeam(plan, helperTeam.id), "REFERENCE_CONFLICT", "helperTeamId");
+  });
+
+  it("adds roles to several parents in one step and skips duties that already exist", () => {
+    const plan = fixture();
+    const match2 = addMatch(plan, { time: "2026-11-01T18:00:00.000Z", homeTeamId: "team-1", awayTeamName: "Guests" }, now);
+    const match3 = addMatch(plan, { time: "2026-11-02T18:00:00.000Z", homeTeamId: "team-1", awayTeamName: "Guests" }, now);
+    let sequence = 0;
+
+    const added = addDuties(plan, "match", ["match-1", match2.id, match3.id, match2.id], ["timekeeper", "timekeeper"], now, prefix => `${prefix}-${++sequence}`);
+
+    expect(added.map(slot => slot.id)).toEqual(["duty-1", "duty-2"]);
+    expect(added.every(slot => slot.assignmentStatus === "OPEN" && slot.assignedMemberId === null)).toBe(true);
+    expect(plan.matches["match-1"]!.slots).toHaveLength(2);
+    expect(plan.matches[match2.id]!.slots.map(slot => slot.roleId)).toEqual(["timekeeper"]);
+    expect(plan.matches[match3.id]!.slots.map(slot => slot.roleId)).toEqual(["timekeeper"]);
+
+    expect(addDuties(plan, "match", ["match-1", match2.id, match3.id], ["timekeeper"], now)).toEqual([]);
+    expect(plan.matches[match2.id]!.slots).toHaveLength(1);
+  });
+
+  it("validates every parent and role before adding any bulk duty", () => {
+    const plan = fixture();
+    const before = JSON.stringify(plan);
+
+    expectDomainError(() => addDuties(plan, "match", ["match-1", "missing"], ["timekeeper"], now), "NOT_FOUND", "Match not found: missing");
+    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["timekeeper", "volunteer"], now), "VALIDATION", "configured for gameday");
+    expectDomainError(() => addDuties(plan, "gameday", ["gameday-1"], ["timekeeper"], now), "VALIDATION", "configured for match");
+    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["missing-role"], now), "NOT_FOUND", "Role not found: missing-role");
+
+    expect(JSON.stringify(plan)).toBe(before);
   });
 
   it("refuses to edit an occupied duty", () => {
