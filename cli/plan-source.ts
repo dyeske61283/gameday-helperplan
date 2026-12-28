@@ -1,6 +1,6 @@
 import type { SeasonPlan } from "../app/utils/plan-types.ts";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { decryptPlanBlob, encryptPlanBlob } from "../app/utils/plan-crypto.ts";
 import { validatePlanReferences } from "../app/utils/plan-entities.ts";
@@ -191,6 +191,23 @@ async function postRemotePlan(apiUrl: string, blob: string, expectedRevision: nu
 
   const payload = await response.json().catch(() => null) as { revision?: unknown } | null;
   return typeof payload?.revision === "number" ? payload.revision : expectedRevision + 1;
+}
+
+export type PlanExportResult = {
+  path: string;
+  rev: number;
+  schemaVersion: number;
+};
+
+/**
+ * Write the loaded plan to a decrypted file. Export never writes to the plan
+ * source and keeps `rev` and `lastUpdated` as loaded, so importing the file
+ * again is a no-op. A legacy plan is migrated in the exported file only.
+ */
+export async function exportPlan(plan: SeasonPlan, out: string): Promise<PlanExportResult> {
+  const path = resolve(out);
+  await writeAtomically(path, `${JSON.stringify(plan, null, 2)}\n`);
+  return { path, rev: plan.rev, schemaVersion: plan.schemaVersion };
 }
 
 export type RemoteUpdateResult = {
