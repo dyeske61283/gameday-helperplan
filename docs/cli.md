@@ -35,11 +35,11 @@ HELPERPLAN_URL="https://example.com/plans/<planId>#key=<key>" helperplan teams l
 contain a `/plans/<planId>` or `/api/<planId>` path and the decryption key in
 the `#key=` fragment. The key is never printed and is never part of argv.
 
-Read-only commands never write. Local mutations are validated first and written
-through an atomic same-directory replace. Remote mutations encrypt the migrated
-plan and save through the existing blob API with `expectedRevision`. A `409`
-response becomes the stable `CONFLICT` error; the CLI never retries or
-overwrites automatically.
+Read-only commands never write to the plan source. Local mutations are
+validated first and written through an atomic same-directory replace. Remote
+mutations encrypt the migrated plan and save through the existing blob API
+with `expectedRevision`. A `409` response becomes the stable `CONFLICT` error;
+the CLI never retries or overwrites automatically.
 
 A remote mutation uses the same grammar:
 
@@ -58,6 +58,7 @@ and your intended change untouched.
 helperplan <entity> <add|list|show|edit|delete> [id] [options]
 helperplan <entity> duties <add|list|show|edit|delete> <parentId> [dutyId] [options]
 helperplan <plan-action> [options]
+helperplan plan export --out <path>
 helperplan remote update --url <shared-url> --file <path>
 ```
 
@@ -73,11 +74,23 @@ simulation on different machines.
 ```bash
 helperplan plan show --file plan.json
 helperplan plan edit --season "2027/2028" --file plan.json
+helperplan plan export --out season.json --file plan.json
 helperplan club show --file plan.json
 helperplan club edit --name "TSV Muster" --contact-email "club@example.com" --file plan.json
 ```
 
 `club` is a singleton, so `club add` and `club delete` are unsupported.
+
+`plan export --out <path>` writes the decrypted plan to a local file through
+an atomic same-directory replace. It never writes to the plan source, and
+`rev` and `lastUpdated` stay as loaded, so a legacy plan is migrated to the
+current schema version in the exported file only. `--json` follows the
+standard shape, with `result` carrying the absolute `path`, `rev`, and
+`schemaVersion`:
+
+```json
+{ "command": "plan export", "result": { "path": "/abs/season.json", "rev": 3, "schemaVersion": 2 } }
+```
 
 ### Entity CRUD
 
@@ -186,8 +199,12 @@ references, encrypts the file with the same key, and saves through the blob API
 with `expectedRevision`. The local file's `id` is replaced with the URL's plan
 id. `--url` may be omitted when `HELPERPLAN_URL` is set. `--json` follows the
 standard `{ "command": "remote update", "result": { ... } }` shape, with
-`result` carrying `planId`, `revision`, and `url`. To update an existing plan
-without the shared link, use the seed script instead:
+`result` carrying `planId`, `revision`, and `url`.
+
+Export and remote update are inverses: exporting a remote plan, validating the
+file, and pushing it back leaves the plan unchanged, and exporting again yields
+a byte-identical file. To update an existing plan without the shared link, use
+the seed script instead:
 
 ```bash
 SEED_BASE_URL=https://example.com SEED_PLAN_KEY=<key> pnpm seed:plan

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import type { DutyScope } from "../app/utils/helper-assignment.ts";
 import type { SeasonPlan, Slot } from "../app/utils/plan-types.ts";
-import type { PlanDocument } from "./plan-source.ts";
+import type { PlanDocument, PlanExportResult } from "./plan-source.ts";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 import {
@@ -43,7 +43,7 @@ import {
 } from "../app/utils/plan-entities.ts";
 import { isIsoDateTime } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
-import { loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
+import { exportPlan, loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
 
 type OptionValue = string | boolean;
 type ParsedArgs = {
@@ -91,6 +91,7 @@ const VALUE_OPTIONS = new Set([
   "team-ids",
   "skill-ids",
   "url",
+  "out",
 ]);
 
 const BOOLEAN_OPTIONS = new Set([
@@ -577,15 +578,17 @@ async function dispatchRemote(args: ParsedArgs): Promise<DispatchResult> {
   return { command: "remote update", entity: "plan", action: "update", result, mutated: true };
 }
 
-function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now: Date): DispatchResult {
+async function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArgs, now: Date): Promise<DispatchResult> {
   const command = requirePositional(positionals, 0, "command");
   const rest = positionals.slice(1);
 
   if (command === "plan") {
-    assertMaxPositionals(rest, 1, "plan show|edit [options]");
+    assertMaxPositionals(rest, 1, "plan show|edit|export [options]");
     const action = requirePositional(rest, 0, "plan action");
     if (action === "show")
       return { command: "plan show", entity: "plan", action, result: planSummary(plan), mutated: false };
+    if (action === "export")
+      return { command: "plan export", entity: "plan", action, result: await exportPlan(plan, requireOption(args, "out")), mutated: false };
     if (action === "edit") {
       updatePlanSeason(plan, requireOption(args, "season"), now);
       return { command: "plan edit", entity: "plan", action, result: planSummary(plan), mutated: true };
@@ -758,6 +761,11 @@ function writeHuman(result: DispatchResult): void {
     process.stdout.write(`Plan valid: ${(result.result as { planId: string }).planId} (schema v${(result.result as { schemaVersion: number }).schemaVersion}).\n`);
     return;
   }
+  if (action === "export") {
+    const summary = result.result as PlanExportResult;
+    process.stdout.write(`Exported plan to ${summary.path} (rev ${summary.rev}, schema v${summary.schemaVersion}).\n`);
+    return;
+  }
   if (action === "auto-assign") {
     const summary = result.result as { assignedCount: number; unassignedSlotIds: string[] };
     process.stdout.write(`Assigned ${summary.assignedCount} duty/duties. Unfilled: ${summary.unassignedSlotIds.length ? summary.unassignedSlotIds.join(", ") : "none"}.\n`);
@@ -805,6 +813,7 @@ Global options:
 Entities:
   plan show
   plan edit --season <season>
+  plan export --out <path>  Write the decrypted plan to a file (migrates legacy schemas)
   club show|list
   club edit [--name] [--contact-email] [--homepage]
 
@@ -857,6 +866,7 @@ Remote update:
 Examples:
   helperplan teams add --name "Men 1" --file plan.json
   HELPERPLAN_URL="https://example.com/plans/<id>#key=<key>" helperplan teams list
+  HELPERPLAN_URL="https://example.com/plans/<id>#key=<key>" helperplan plan export --out season.json
   helperplan remote update --url "https://example.com/plans/<id>#key=<key>" --file plan.json
   helperplan auto-assign match match-1 --file plan.json --now 2026-10-25T12:00:00Z
 `;
@@ -899,7 +909,7 @@ async function main(): Promise<void> {
   // eslint-disable-next-line node/no-process-env
   const source = resolvePlanSource(option(args, "file"), process.env.HELPERPLAN_URL);
   const document: PlanDocument = await loadPlanDocument(source);
-  const result = dispatch(document.plan, args.positionals, args, now);
+  const result = await dispatch(document.plan, args.positionals, args, now);
 
   if (result.confirmation) {
     const confirmed = await confirmDeletion(result.confirmation, args);
