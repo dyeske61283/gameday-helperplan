@@ -55,5 +55,6 @@ completion semantics remain unchanged.
 
 ## Implementation State
 
-Pending. Decision recorded 2026-12-29; implementation is tracked in #117 and
-#118. Issue #118 remains in maintainer triage for unresolved trade edge cases.
+Pending. Decision recorded 2026-12-29; implementation is tracked in issues #117
+and #118. Issue #118 remains in maintainer triage for unresolved trade edge
+cases.

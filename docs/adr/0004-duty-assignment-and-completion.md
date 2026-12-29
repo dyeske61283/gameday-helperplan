@@ -23,4 +23,4 @@ Claiming an open eligible duty is immediately binding and requires no approval. 
 
 **Implementation State:** implemented for schema v0/v1 → v2. Swap and
 replacement behavior is decided in ADR 0013; implementation is pending in
-#117 and #118.
+issues #117 and #118.
