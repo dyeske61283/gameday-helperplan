@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DutyRef } from "../utils/helper-assignment";
 import type { Gameday, Location, Match, Member, Role, Slot, Team } from "../utils/plan-types";
 import { isDutyOccupied } from "../utils/plan-entities";
 import { createPlanLink } from "../utils/plan-links";
@@ -17,8 +18,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   createMatch: [];
   addDuty: [];
-  editDuty: [slot: Slot];
-  deleteDuty: [slot: Slot];
+  editDuty: [duty: DutyRef];
+  deleteDuty: [duty: DutyRef];
 }>();
 const { t } = useI18n();
 
@@ -150,26 +151,13 @@ function matchLink(matchId: string) {
               {{ isDutyOccupied(slot) ? getMemberName(slot) : t("ui.open") }}
             </span>
           </div>
-          <div role="group" :aria-label="$t('ui.duties.dutyActions')" class="flex shrink-0 gap-1">
-            <UButton
-              icon="i-lucide-pencil"
-              size="sm"
-              variant="ghost"
-              color="neutral"
-              :aria-label="$t('ui.duties.editDuty')"
-              :disabled="isDutyOccupied(slot)"
-              @click="emit('editDuty', slot)"
-            />
-            <UButton
-              icon="i-lucide-trash"
-              size="sm"
-              variant="ghost"
-              color="error"
-              :aria-label="$t('ui.duties.removeDuty')"
-              :disabled="isDutyOccupied(slot)"
-              @click="emit('deleteDuty', slot)"
-            />
-          </div>
+          <DutySlotActions
+            :duty="slot"
+            scope="gameday"
+            :parent-id="gameday.id"
+            @edit="emit('editDuty', $event)"
+            @remove="emit('deleteDuty', $event)"
+          />
         </li>
       </ul>
     </section>

@@ -168,7 +168,6 @@ const gamedayDateOptions = computed(() => {
 const dutySlots = useDutySlots();
 const matchRoles = computed(() => planStore.roles.filter(role => role.scope === "match"));
 const hasOccupiedDuties = computed(() => matchesWithGameday.value.some(({ match }) => match.slots.some(isDutyOccupied)));
-const dutyDialogTitle = computed(() => t(dutySlots.draft.value?.dutyId ? "ui.duties.editDuty" : "ui.duties.addDuty"));
 const setupLink = computed(() => {
   const pathname = `/plans/${String(route.params.planId)}/setup`;
   return planStore.key ? createPlanLink(String(route.params.planId), planStore.key, pathname) : `${pathname}${route.hash}`;
@@ -422,7 +421,7 @@ async function handleSavePlan() {
       </NuxtLink>
     </p>
     <p v-else-if="hasOccupiedDuties" class="text-xs text-on-surface-muted">
-      {{ $t("ui.duties.lockedHint") }}
+      {{ $t("ui.duties.occupied") }}
     </p>
 
     <!-- Bulk Duty Creation -->
@@ -570,7 +569,7 @@ async function handleSavePlan() {
             v-for="slot in match.slots"
             :key="slot.id"
             class="rounded-md transition-colors"
-            :class="matchConflicts[match.id]?.[slot.id] ? 'bg-error/5' : getMemberName(slot) ? '' : 'bg-amber-500/5'"
+            :class="matchConflicts[match.id]?.[slot.id] ? 'bg-error/5' : isDutyOccupied(slot) ? '' : 'bg-amber-500/5'"
           >
             <div
               role="button"
@@ -628,36 +627,26 @@ async function handleSavePlan() {
                     {{ matchConflicts[match.id]?.[slot.id]?.message }}
                   </div>
                 </div>
-                <div v-else class="text-xs text-amber-700 dark:text-amber-400 font-medium flex items-center gap-1.5">
+                <div v-else-if="!isDutyOccupied(slot)" class="text-xs text-amber-700 dark:text-amber-400 font-medium flex items-center gap-1.5">
                   <UIcon name="i-lucide-user-plus" class="w-4 h-4" />
                   <span>{{ $t('ui.assignVolunteer') }}</span>
                 </div>
+                <p v-else class="text-xs text-on-surface-muted">
+                  {{ dutyStatusLabel(slot) }}
+                </p>
               </div>
             </div>
             <div class="flex items-center justify-between gap-1 border-t border-neutral-200 px-1 py-1 dark:border-neutral-800">
               <UBadge size="md" :color="isDutyOccupied(slot) ? 'success' : 'warning'" variant="subtle">
                 {{ dutyStatusLabel(slot) }}
               </UBadge>
-              <div role="group" :aria-label="$t('ui.duties.dutyActions')" class="flex gap-1">
-                <UButton
-                  icon="i-lucide-pencil"
-                  size="sm"
-                  variant="ghost"
-                  color="neutral"
-                  :aria-label="$t('ui.duties.editDuty')"
-                  :disabled="isDutyOccupied(slot)"
-                  @click="dutySlots.openEdit({ scope: 'match', parentId: match.id, dutyId: slot.id })"
-                />
-                <UButton
-                  icon="i-lucide-trash"
-                  size="sm"
-                  variant="ghost"
-                  color="error"
-                  :aria-label="$t('ui.duties.removeDuty')"
-                  :disabled="isDutyOccupied(slot)"
-                  @click="dutySlots.remove({ scope: 'match', parentId: match.id, dutyId: slot.id })"
-                />
-              </div>
+              <DutySlotActions
+                :duty="slot"
+                scope="match"
+                :parent-id="match.id"
+                @edit="dutySlots.openEdit($event)"
+                @remove="dutySlots.remove($event)"
+              />
             </div>
           </li>
         </ul>
@@ -855,7 +844,7 @@ async function handleSavePlan() {
 
     <DutyRoleModal
       :open="dutySlots.draft.value !== null"
-      :title="dutyDialogTitle"
+      :title="dutySlots.title.value"
       :scope="dutySlots.draft.value?.scope ?? 'match'"
       :roles="dutySlots.draftRoles.value"
       :role-id="dutySlots.roleId.value"

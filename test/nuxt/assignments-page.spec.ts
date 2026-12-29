@@ -132,7 +132,7 @@ describe("assignments page duty management", () => {
     });
     const card = page.get("[data-match-id='m1']");
 
-    expect(page.text()).toContain("Assigned duties cannot be changed or removed. Unassign them first.");
+    expect(page.text()).toContain("Only open duties can be changed or removed. Unassign an assigned duty first.");
     expect(card.text()).toContain("Anna Schmidt");
     expect(card.text()).toContain("Assigned");
     expect(card.get("button[aria-label='Edit duty']").attributes("disabled")).toBeDefined();
@@ -199,8 +199,77 @@ describe("assignments page duty management", () => {
       expect(dutyRoleIds(store, `m${index}`)).toEqual(expected);
     expect(useToast().toasts.value.map(toast => toast.title)).toEqual([
       "Added 44 duties.",
-      "No duties added. The selected matches already have these duties.",
+      "No new duties were added. The selected matches already have these duties.",
     ]);
+  });
+
+  it("retries saving a new duty without duplicating it when the first save fails", async () => {
+    const { store, save } = seedPlan();
+    save.mockImplementationOnce(async () => {
+      store.error = "ui.savePlanFailed";
+      return false;
+    });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+    await button(card, "Add duty").trigger("click");
+    await flushPromises();
+    const addDialog = openDialog("Add duty");
+    await addDialog.get("select").setValue("timekeeper");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(addDialog.text()).toContain("Failed to save plan");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(dutyRoleIds(store, "m1")).toEqual(["timekeeper"]);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries saving bulk-added duties when the first save fails", async () => {
+    const { store, save } = seedPlan();
+    save.mockImplementationOnce(async () => {
+      store.error = "ui.savePlanFailed";
+      return false;
+    });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    await page.get("details summary").trigger("click");
+    const bulk = page.get("details");
+    await checkbox(bulk, "Zeitnehmer").setValue(true);
+    await checkbox(bulk, "Männer — 5 home matches").setValue(true);
+    await submit(bulk);
+    await flushPromises();
+    expect(useToast().toasts.value.map(toast => toast.title)).toEqual(["Save failed"]);
+
+    await submit(bulk);
+    await flushPromises();
+
+    for (let index = 1; index <= 5; index++)
+      expect(dutyRoleIds(store, `m${index}`)).toEqual(["timekeeper"]);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(useToast().toasts.value.at(-1)?.title).toBe("No new duties were added. The selected matches already have these duties.");
+  });
+
+  it("presents a cancelled duty as cancelled instead of open", async () => {
+    const { store } = seedPlan();
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    store.plan!.matches.m1!.slots[0]!.assignmentStatus = "CANCELLED";
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+
+    expect(card.text()).toContain("Cancelled");
+    expect(card.text()).not.toContain("Assign volunteer");
+    expect(card.get("button[aria-label='Edit duty']").attributes("disabled")).toBeDefined();
+    expect(card.get("button[aria-label='Remove duty']").attributes("disabled")).toBeDefined();
   });
 
   it("bulk-adds duties only to the matches listed by the current filters", async () => {

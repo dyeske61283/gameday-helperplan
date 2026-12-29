@@ -69,8 +69,12 @@ function scheduleError(err: unknown): Error {
  */
 function dutyError(err: unknown): Error {
   if (err instanceof PlanDomainError) {
-    const key = err.code === "VALIDATION" ? "ui.duties.scopeMismatch" : err.code === "NOT_FOUND" ? "ui.duties.gone" : "ui.duties.occupied";
-    return new Error(key);
+    if (err.code === "VALIDATION")
+      return new Error("ui.duties.scopeMismatch");
+    if (err.code === "NOT_FOUND")
+      return new Error("ui.duties.gone");
+    if (err.code === "INVALID_STATE" || err.code === "REFERENCE_CONFLICT")
+      return new Error("ui.duties.occupied");
   }
   return err instanceof Error ? err : new Error(String(err));
 }

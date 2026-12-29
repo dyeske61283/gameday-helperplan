@@ -394,10 +394,9 @@
       "noMatchRoles": "No match duties are configured. Add them under duty roles in plan setup.",
       "noGamedayRoles": "No gameday duties are configured. Add them under duty roles in plan setup.",
       "scopeMismatch": "This role belongs to the other duty type. Match duties and gameday duties use separate roles.",
-      "occupied": "This duty is assigned. Unassign it before changing or removing it.",
+      "occupied": "Only open duties can be changed or removed. Unassign an assigned duty first.",
       "gone": "This match or duty no longer exists. Reload the plan and try again.",
       "changeFailed": "The duty could not be changed.",
-      "lockedHint": "Assigned duties cannot be changed or removed. Unassign them first.",
       "added": "Duty added",
       "updated": "Duty updated",
       "deleted": "Duty removed",
@@ -411,7 +410,7 @@
       "bulkSkipHint": "Duties a match already has are skipped.",
       "addDuties": "Add duties",
       "bulkAdded": "Added {count} duties.",
-      "bulkUnchanged": "No duties added. The selected matches already have these duties.",
+      "bulkUnchanged": "No new duties were added. The selected matches already have these duties.",
       "gamedayDuties": "Gameday duties"
     },
     "planSetup": {

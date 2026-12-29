@@ -16,7 +16,14 @@ export function useDutySlots() {
   const draft = ref<DutyDraft | null>(null);
   const roleId = ref("");
   const error = ref("");
+  /** True once the draft's change is in the live plan but not yet saved. */
+  const applied = ref(false);
   const draftRoles = computed(() => planStore.roles.filter(role => role.scope === draft.value?.scope));
+  const title = computed(() => {
+    if (draft.value?.dutyId)
+      return t("ui.duties.editDuty");
+    return t(draft.value?.scope === "gameday" ? "ui.duties.addGamedayDuty" : "ui.duties.addDuty");
+  });
 
   function localized(key: string | null | undefined, fallback: string) {
     return t(key?.startsWith("ui.") ? key : fallback);
@@ -39,6 +46,7 @@ export function useDutySlots() {
     draft.value = { scope, parentId, dutyId: null };
     roleId.value = "";
     error.value = "";
+    applied.value = false;
   }
 
   function openEdit(duty: DutyRef) {
@@ -46,33 +54,40 @@ export function useDutySlots() {
     draft.value = { ...duty };
     roleId.value = parent?.slots.find(slot => slot.id === duty.dutyId)?.roleId ?? "";
     error.value = "";
+    applied.value = false;
   }
 
   function close() {
     draft.value = null;
+    applied.value = false;
   }
 
   async function saveDraft() {
     const target = draft.value;
     if (!target)
       return;
-    try {
-      if (target.dutyId)
-        planStore.updateDuty({ scope: target.scope, parentId: target.parentId, dutyId: target.dutyId }, roleId.value);
-      else
-        planStore.addDuty(target, roleId.value);
-    }
-    catch (err) {
-      // The plan is unchanged: keep the editor open and explain what was rejected.
-      error.value = localized((err as Error).message, "ui.duties.changeFailed");
-      return;
+    if (!applied.value) {
+      try {
+        if (target.dutyId)
+          planStore.updateDuty({ scope: target.scope, parentId: target.parentId, dutyId: target.dutyId }, roleId.value);
+        else
+          planStore.addDuty(target, roleId.value);
+      }
+      catch (err) {
+        // The plan is unchanged: keep the editor open and explain what was rejected.
+        error.value = localized((err as Error).message, "ui.duties.changeFailed");
+        return;
+      }
+      // The change is now in the live plan, so a retry after a failed save must not apply it twice.
+      applied.value = true;
     }
     if (!await persist()) {
       error.value = saveFailure();
       return;
     }
-    draft.value = null;
-    toast.add({ title: t(target.dutyId ? "ui.duties.updated" : "ui.duties.added"), color: "success" });
+    const wasEdit = !!target.dutyId;
+    close();
+    toast.add({ title: t(wasEdit ? "ui.duties.updated" : "ui.duties.added"), color: "success" });
   }
 
   async function remove(duty: DutyRef) {
@@ -97,12 +112,12 @@ export function useDutySlots() {
       toast.add({ title: t("ui.duties.changeFailed"), description: localized((err as Error).message, "ui.duties.changeFailed"), color: "error" });
       return 0;
     }
-    // Nothing was created, so there is nothing to save either.
-    if (added && !await persist())
+    // Saving pending changes also retries a save that failed after the duties were added.
+    if ((added || planStore.isDirty) && !await persist())
       return 0;
     toast.add({ title: t(added ? "ui.duties.bulkAdded" : "ui.duties.bulkUnchanged", { count: added }), color: "success" });
     return added;
   }
 
-  return { draft, roleId, error, draftRoles, openAdd, openEdit, close, saveDraft, remove, addToMany };
+  return { draft, roleId, error, draftRoles, title, openAdd, openEdit, close, saveDraft, remove, addToMany };
 }

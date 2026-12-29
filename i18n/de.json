@@ -394,10 +394,9 @@
       "noMatchRoles": "Für Spiele sind keine Aufgaben konfiguriert. Füge sie in der Planeinrichtung unter Aufgabenrollen hinzu.",
       "noGamedayRoles": "Für Spieltage sind keine Aufgaben konfiguriert. Füge sie in der Planeinrichtung unter Aufgabenrollen hinzu.",
       "scopeMismatch": "Diese Rolle gehört zum anderen Aufgabentyp. Spiel- und Spieltagsaufgaben verwenden getrennte Rollen.",
-      "occupied": "Diese Aufgabe ist besetzt. Hebe die Zuweisung auf, bevor du sie änderst oder entfernst.",
+      "occupied": "Nur offene Aufgaben können geändert oder entfernt werden. Hebe zuerst die Zuweisung einer besetzten Aufgabe auf.",
       "gone": "Dieses Spiel oder diese Aufgabe existiert nicht mehr. Lade den Plan neu und versuche es erneut.",
       "changeFailed": "Die Aufgabe konnte nicht geändert werden.",
-      "lockedHint": "Besetzte Aufgaben können nicht geändert oder entfernt werden. Hebe zuerst die Zuweisung auf.",
       "added": "Aufgabe hinzugefügt",
       "updated": "Aufgabe aktualisiert",
       "deleted": "Aufgabe entfernt",
@@ -411,7 +410,7 @@
       "bulkSkipHint": "Aufgaben, die ein Spiel bereits hat, werden übersprungen.",
       "addDuties": "Aufgaben hinzufügen",
       "bulkAdded": "{count} Aufgaben hinzugefügt.",
-      "bulkUnchanged": "Keine Aufgaben hinzugefügt. Die ausgewählten Spiele haben diese Aufgaben bereits.",
+      "bulkUnchanged": "Es wurden keine neuen Aufgaben hinzugefügt. Die ausgewählten Spiele haben diese Aufgaben bereits.",
       "gamedayDuties": "Spieltagsaufgaben"
     },
     "planSetup": {
