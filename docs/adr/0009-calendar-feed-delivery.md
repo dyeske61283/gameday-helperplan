@@ -62,9 +62,9 @@ the selected member's duties and opt-in playing fixtures; exact UI and filter
 encoding belong in the personal calendar issue.
 
 Full-plan `.ics` download belongs on the plan schedule and contains all
-matches. Member `.ics` download belongs in the cockpit and contains only the
-selected member's duties. These downloads remain client-generated and do not
-require a feed token.
+matches. Personal calendar downloads belong in the cockpit and contain only
+the event types selected by the member, including duties and opt-in playing
+fixtures. Downloads remain client-generated and do not require a feed token.
 
 Feed requests and token creation must use conservative handling:
 

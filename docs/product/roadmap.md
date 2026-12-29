@@ -64,8 +64,8 @@ overwritten.
 | 1     | Give members a stable external identity for imports                            | [#97](https://github.com/dyeske61283/gameday-helperplan/issues/97)   | Resolve ambiguous source IDs and name-only match policy          |
 | 2     | Decide how same-day multi-location gamedays are modelled                       | [#98](https://github.com/dyeske61283/gameday-helperplan/issues/98)   | Maintainer product decision; blocks reviewed import and pipeline |
 | 3     | Implement validated, idempotent plan import/upsert                             | [#91](https://github.com/dyeske61283/gameday-helperplan/issues/91)   | #97 identity semantics; preserve manual edits and assignments    |
-| 4     | Add organizer-reviewed NuLiga fixture import with diff and conflict resolution | [#122](https://github.com/dyeske61283/gameday-helperplan/issues/122) | #91, #97, #98, #99; ADR 0014; CLI/automation parity              |
-| 5     | Turn the checked-in nuLiga scripts into a tested one-command pipeline          | [#99](https://github.com/dyeske61283/gameday-helperplan/issues/99)   | #91, #97, #98, #122                                              |
+| 4     | Turn the checked-in nuLiga scripts into a tested one-command pipeline          | [#99](https://github.com/dyeske61283/gameday-helperplan/issues/99)   | #91, #97, #98                                                    |
+| 5     | Add organizer-reviewed NuLiga fixture import with diff and conflict resolution | [#122](https://github.com/dyeske61283/gameday-helperplan/issues/122) | #91, #97, #98, #99; ADR 0014; CLI/automation parity              |
 
 The nuLiga learning log is
 [`dev-docs/nuliga-import-log.md`](../../dev-docs/nuliga-import-log.md). Keep

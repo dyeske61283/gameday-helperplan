@@ -88,10 +88,11 @@ platform decision remains a maintainer decision after the Phase 0 evaluation.
 Upcoming live-tracking provider transitions (NuLiga to Handball360 /
 handball.net and iSquad) may affect integration planning.
 
-Candidates to evaluate: Cloudflare Workers + D1 + Durable Objects, Fly.io +
-managed Postgres or volume, Vercel or Netlify + managed database,
-Render/Railway, and self-hosting. Add verified limits and pricing for each
-before deciding.
+Candidates to evaluate: Cloudflare Workers + D1 + Durable Objects (including
+the Vite+ `void` CLI deployment path), Fly.io + managed Postgres or volume,
+the Deno Worker D cluster/CellD direction with external object storage,
+Vercel or Netlify + managed database, Render/Railway, and self-hosting. Verify
+current availability, limits, and pricing for each before deciding.
 
 ## Open Decisions for ADR 0011
 

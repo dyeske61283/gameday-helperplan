@@ -21,5 +21,6 @@ Claiming an open eligible duty is immediately binding and requires no approval. 
 - Capability eligibility is evaluated from `Role.requiredSkillId` and `Member.skillIds` by the shared domain predicate used by both manual and automatic assignment.
 - Completion is a deterministic domain transition after a gameday's closing time. Check-in remains legacy data and is not used to determine completion.
 
-**Implementation State:** implemented for schema v0/v1 → v2; swap and replacement
-workflows remain deferred.
+**Implementation State:** implemented for schema v0/v1 → v2. Swap and
+replacement behavior is decided in ADR 0013; implementation is pending in
+#117 and #118.

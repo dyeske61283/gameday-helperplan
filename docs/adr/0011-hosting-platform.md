@@ -68,6 +68,9 @@ other candidate must be assessed first.
 
 - Cloudflare Workers + D1 + Durable Objects.
 - Fly.io + a managed Postgres or SQLite-backed volume.
+- Vite+ `void` CLI deployment path to Cloudflare Workers.
+- Deno Worker D cluster/CellD direction with external object storage (for
+  example, a Fly.io-hosted bucket); verify current availability and fit.
 - Vercel or Netlify + a managed database.
 - Render or Railway.
 - Self-hosting, if it is operationally simpler than expected.
