@@ -1,6 +1,6 @@
 # Single Plan-Scoped Navigation
 
-**Status:** accepted
+**Status:** accepted (primary navigation grouping amended by ADR 0012)
 
 ## Context
 
@@ -86,3 +86,6 @@ Implemented by the plan-scoped routing migration: the canonical schedule now
 owns the timeline/calendar surface, member and admin pages live below
 `/plans/:planId`, links preserve the plan key, and the four global prototype
 routes have been removed. Remaining release-gate coverage is tracked in issue 33.
+ADR 0012 amends the navigation grouping to persistent club-fixtures, cockpit,
+and organizer destinations; the route-scoping and key-fragment contract above
+remains in force.

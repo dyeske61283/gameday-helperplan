@@ -81,6 +81,13 @@ and, for the leading candidates, in a small proof of concept:
   SSR/API, secrets, custom domain and data migration.
 - Migration effort and the April 2027 deadline.
 
+**Maintainer weighting (2026-12-29):** Cost and operational proof dominate;
+zero cost is preferred, while a small fixed cost is acceptable if it
+materially reduces operational problems. Portability matters little. The
+platform decision remains a maintainer decision after the Phase 0 evaluation.
+Upcoming live-tracking provider transitions (NuLiga to Handball360 /
+handball.net and iSquad) may affect integration planning.
+
 Candidates to evaluate: Cloudflare Workers + D1 + Durable Objects, Fly.io +
 managed Postgres or volume, Vercel or Netlify + managed database,
 Render/Railway, and self-hosting. Add verified limits and pricing for each

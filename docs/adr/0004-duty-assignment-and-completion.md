@@ -2,7 +2,7 @@
 
 **Status:** accepted
 
-Claiming an open eligible duty is immediately binding and requires no approval. The assigned helper team receives prominent self-claim presentation, while eligible club-wide members may also claim; helper-team membership is a preference, not a hard eligibility gate. Because people are not expected to check in or confirm duties, an assigned duty becomes completed after the gameday closing time. Swaps and replacement requests, including approval by the receiving party, are deferred to version 1.1.
+Claiming an open eligible duty is immediately binding and requires no approval. The assigned helper team receives prominent self-claim presentation, while eligible club-wide members may also claim; helper-team membership is a preference, not a hard eligibility gate. Because people are not expected to check in or confirm duties, an assigned duty becomes completed after the gameday closing time. Swaps and replacement requests, including approval by the receiving party, are superseded by ADR 0013: organizer-proposed season assignments require helper confirmation, and helper-led trade requests are accepted by the receiving helper without organizer approval. Immediate claiming and time-based completion remain unchanged.
 
 **Consequences:**
 

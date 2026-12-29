@@ -1,6 +1,10 @@
 # Schedule-First Navigation with Optional Edit Mode
 
-**Status:** accepted
+**Status:** superseded by ADR 0012 (persistent three-destination navigation)
+
+Superseded 2026-12-29. The schedule remains the shared-plan landing page, but
+the optional Edit-mode gate is replaced by persistent club-fixtures, helper
+cockpit, and organizer destinations visible to everyone. See ADR 0012.
 
 ## Context
 
