@@ -4,11 +4,14 @@ import z from "zod";
 export const CURRENT_SCHEMA_VERSION = 2;
 export type SchemaVersion = typeof CURRENT_SCHEMA_VERSION;
 
+export const ISO_DATETIME_HINT = "expected a Z-suffixed UTC string like 2026-09-26T17:00:00.000Z";
+
+const isoDateTimeSchema = z.iso.datetime({ error: `invalid ISO datetime; ${ISO_DATETIME_HINT}` });
 const serializedDateToDateSchema: ZodType<Date, number | string> = z.union([
   z.number().int().positive(),
-  z.iso.datetime(),
+  isoDateTimeSchema,
 ]).transform(value => new Date(value));
-const isoDateTimeStringToDateSchema: ZodType<Date, string> = z.iso.datetime().transform(millis => new Date(millis));
+const isoDateTimeStringToDateSchema: ZodType<Date, string> = isoDateTimeSchema.transform(millis => new Date(millis));
 
 export const ClubSchema = z.strictObject({
   id: z.string(),
@@ -133,7 +136,6 @@ export const SeasonPlanSchema = z.strictObject({
 
 export type SeasonPlan = z.infer<typeof SeasonPlanSchema>;
 
-const isoDateTimeSchema = z.iso.datetime();
 const isoDateSchema = z.iso.date();
 
 /** True when a string is a valid ISO date-time with an explicit time. */
