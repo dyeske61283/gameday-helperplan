@@ -11,7 +11,7 @@ import type {
   Slot,
   Team,
 } from "./plan-types.ts";
-import { isIsoDate, isIsoDateTime } from "./plan-types.ts";
+import { isIsoDate, isIsoDateTime, ISO_DATETIME_HINT } from "./plan-types.ts";
 
 export type PlanDomainErrorCode = "NOT_FOUND" | "REFERENCE_CONFLICT" | "VALIDATION" | "INVALID_STATE";
 export type IdFactory = (prefix: string) => string;
@@ -42,17 +42,69 @@ function requireName(value: string, label: string): string {
 
 const defaultIdFactory: IdFactory = prefix => `${prefix}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
 
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length]!;
+}
+
+function suggestEntityId(id: string, candidates: Iterable<string>): string | undefined {
+  const query = id.trim().toLowerCase();
+  if (!query)
+    return undefined;
+  let best: { id: string; score: number } | undefined;
+  const consider = (candidate: string, score: number) => {
+    if (!best || score < best.score)
+      best = { id: candidate, score };
+  };
+  for (const candidate of new Set(candidates)) {
+    if (!candidate)
+      continue;
+    const normalized = candidate.toLowerCase();
+    if (normalized === query)
+      return candidate;
+    if (normalized.endsWith(`-${query}`) || normalized.startsWith(`${query}-`)) {
+      consider(candidate, Math.abs(candidate.length - id.length));
+      continue;
+    }
+    if (normalized.includes(query) || query.includes(normalized)) {
+      consider(candidate, Math.abs(candidate.length - id.length) + 1);
+      continue;
+    }
+    const distance = editDistance(query, normalized);
+    const threshold = Math.max(2, Math.floor(Math.max(query.length, normalized.length) * 0.35));
+    if (distance <= threshold)
+      consider(candidate, distance);
+  }
+  return best?.id;
+}
+
+export function entityNotFoundMessage(label: string, id: string, candidates: Iterable<string>): string {
+  const suggestion = suggestEntityId(id, candidates);
+  return suggestion ? `${label} ${id} not found; did you mean ${suggestion}?` : `${label} not found: ${id}`;
+}
+
 function requireEntity<T>(collection: Record<string, T>, id: string, label: string): T {
   const entity = collection[id];
   if (!entity)
-    fail("NOT_FOUND", `${label} not found: ${id}`);
+    fail("NOT_FOUND", entityNotFoundMessage(label, id, Object.keys(collection)));
   return entity;
 }
 
 function existingIds<T>(collection: Record<string, T>, ids: string[], label: string): string[] {
   for (const id of ids) {
     if (!collection[id])
-      fail("VALIDATION", `${label} not found: ${id}`);
+      fail("VALIDATION", entityNotFoundMessage(label, id, Object.keys(collection)));
   }
   return [...ids];
 }
@@ -68,7 +120,7 @@ function requireSkill(plan: SeasonPlan, skillId: string): Skill {
 function requireLocation(plan: SeasonPlan, locationId: string): Location {
   const location = plan.config.locations.find(candidate => candidate.id === locationId);
   if (!location)
-    fail("NOT_FOUND", `Location not found: ${locationId}`);
+    fail("NOT_FOUND", entityNotFoundMessage("Location", locationId, plan.config.locations.map(candidate => candidate.id)));
   return location;
 }
 
@@ -116,7 +168,7 @@ function validateDateTime(value: string | Date): Date {
     return value;
   }
   if (!isIsoDateTime(value))
-    fail("VALIDATION", `time must be a valid ISO date-time: ${value}`);
+    fail("VALIDATION", `time: invalid ISO date-time; ${ISO_DATETIME_HINT}`);
   return new Date(value);
 }
 
@@ -371,7 +423,7 @@ export function addRole(plan: SeasonPlan, input: { name: string; scope: DutyScop
 export function updateRole(plan: SeasonPlan, roleId: string, patch: { name?: string; scope?: DutyScope; requiredSkillId?: string | null; icon?: string | null }, now = new Date()): Role {
   const role = plan.config.roles.find(candidate => candidate.id === roleId);
   if (!role)
-    fail("NOT_FOUND", `Role not found: ${roleId}`);
+    fail("NOT_FOUND", entityNotFoundMessage("Role", roleId, plan.config.roles.map(candidate => candidate.id)));
   if (patch.scope !== undefined && patch.scope !== role.scope) {
     const conflicting = findDutiesByRole(plan, roleId)
       .filter(reference => reference.scope !== patch.scope);
@@ -406,7 +458,7 @@ export function updateRole(plan: SeasonPlan, roleId: string, patch: { name?: str
 export function deleteRole(plan: SeasonPlan, roleId: string, now = new Date()): void {
   const index = plan.config.roles.findIndex(role => role.id === roleId);
   if (index === -1)
-    fail("NOT_FOUND", `Role not found: ${roleId}`);
+    fail("NOT_FOUND", entityNotFoundMessage("Role", roleId, plan.config.roles.map(role => role.id)));
   const references = findDutiesByRole(plan, roleId);
   if (references.length)
     fail("REFERENCE_CONFLICT", `Cannot delete role ${roleId}: used by ${references.map(reference => `${reference.scope} duty ${reference.parentId}/${reference.dutyId}`).join(", ")}`);
@@ -665,12 +717,14 @@ function getDutyParent(plan: SeasonPlan, scope: DutyScope, parentId: string): { 
     : requireEntity(plan.matches, parentId, "Match");
 }
 
-function requireRoleForScope(plan: SeasonPlan, roleId: string, scope: DutyScope): Role {
+function requireRoleForScope(plan: SeasonPlan, roleId: string, scope: DutyScope, parentId?: string): Role {
   const role = plan.config.roles.find(candidate => candidate.id === roleId);
   if (!role)
-    fail("NOT_FOUND", `Role not found: ${roleId}`);
-  if (role.scope !== scope)
-    fail("VALIDATION", `Role ${roleId} is configured for ${role.scope} duties, not ${scope} duties`);
+    fail("NOT_FOUND", entityNotFoundMessage("Role", roleId, plan.config.roles.map(candidate => candidate.id)));
+  if (role.scope !== scope) {
+    const target = parentId ? `${scope} ${parentId}` : `${scope} duties`;
+    fail("VALIDATION", `role ${roleId} has scope ${role.scope} and cannot be attached to ${target}`);
+  }
   return role;
 }
 
@@ -689,7 +743,7 @@ function openDuty(parent: { slots: Slot[]; updatedAt: Date }, roleId: string, no
 
 export function addDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, input: { roleId: string }, now = new Date(), idFactory: IdFactory = defaultIdFactory): Slot {
   const parent = getDutyParent(plan, scope, parentId);
-  requireRoleForScope(plan, input.roleId, scope);
+  requireRoleForScope(plan, input.roleId, scope, parentId);
   const slot = openDuty(parent, input.roleId, now, idFactory);
   touch(plan, now);
   return slot;
@@ -701,8 +755,9 @@ export function addDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, in
  * parent and role is validated before the first duty is created.
  */
 export function addDuties(plan: SeasonPlan, scope: DutyScope, parentIds: string[], roleIds: string[], now = new Date(), idFactory: IdFactory = defaultIdFactory): Slot[] {
-  const parents = [...new Set(parentIds)].map(parentId => getDutyParent(plan, scope, parentId));
-  const roles = [...new Set(roleIds)].map(roleId => requireRoleForScope(plan, roleId, scope).id);
+  const uniqueParentIds = [...new Set(parentIds)];
+  const parents = uniqueParentIds.map(parentId => getDutyParent(plan, scope, parentId));
+  const roles = [...new Set(roleIds)].map(roleId => requireRoleForScope(plan, roleId, scope, uniqueParentIds[0]).id);
   const added: Slot[] = [];
   for (const parent of parents) {
     for (const roleId of roles) {
@@ -719,11 +774,11 @@ export function updateDuty(plan: SeasonPlan, scope: DutyScope, parentId: string,
   const parent = getDutyParent(plan, scope, parentId);
   const slot = parent.slots.find(candidate => candidate.id === dutyId);
   if (!slot)
-    fail("NOT_FOUND", `Duty not found: ${dutyId}`);
+    fail("NOT_FOUND", entityNotFoundMessage("Duty", dutyId, parent.slots.map(candidate => candidate.id)));
   if (isDutyOccupied(slot))
     fail("INVALID_STATE", `Cannot edit duty ${dutyId}: unassign it first`);
   if (patch.roleId !== undefined)
-    slot.roleId = requireRoleForScope(plan, patch.roleId, scope).id;
+    slot.roleId = requireRoleForScope(plan, patch.roleId, scope, parentId).id;
   slot.updatedAt = now;
   parent.updatedAt = now;
   touch(plan, now);
@@ -734,7 +789,7 @@ export function deleteDuty(plan: SeasonPlan, scope: DutyScope, parentId: string,
   const parent = getDutyParent(plan, scope, parentId);
   const index = parent.slots.findIndex(candidate => candidate.id === dutyId);
   if (index === -1)
-    fail("NOT_FOUND", `Duty not found: ${dutyId}`);
+    fail("NOT_FOUND", entityNotFoundMessage("Duty", dutyId, parent.slots.map(candidate => candidate.id)));
   const slot = parent.slots[index]!;
   if (isDutyOccupied(slot)) {
     const state = slot.assignmentStatus === "OPEN" ? "occupied" : slot.assignmentStatus.toLowerCase();
