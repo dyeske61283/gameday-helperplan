@@ -24,6 +24,13 @@ task, and a host that reviews and forwards commits to the remote.
 - **Dispatch only ready, unblocked work.** `ready-for-agent` issues whose ticket blockers are
   closed — a ticket graph's frontier. Do not dispatch a parent spec or an issue still in triage.
 - **One issue, one worktree, one agent, one rex session.** Never share a worktree or branch.
+- **Keep one interactive session for the issue.** Start OpenCode in the task's rex terminal
+  (`opencode`, or `opencode mini --model <provider/model>` when a model is specified); send
+  `/implement` and later review-fix prompts to that same block. Do not start a new rex session
+  for each follow-up.
+- **Wait on terminal blocks, not sessions.** For headless `opencode run`, save the block ID,
+  create the terminal with Rex `--keep-open` when output must remain capturable, wait on the
+  block ID, and capture that block. Waiting on a session waits for the session to close.
 - **The VM edits, tests and commits; the host pushes.** Agents commit locally in the VM with
   hooks off (`git commit --no-verify`) and never push. The host is the only side that pushes,
   opens PRs and merges.
