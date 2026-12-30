@@ -14,7 +14,6 @@ const props = defineProps<{
   planId: string;
   planKey?: string | null;
 }>();
-const emit = defineEmits<{ createMatch: [] }>();
 const { t } = useI18n();
 
 const gamedayMatches = computed<Match[]>(() => {
@@ -132,9 +131,6 @@ function matchLink(matchId: string) {
         <UBadge variant="soft" color="primary" size="md">
           {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
         </UBadge>
-        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
-          {{ t("ui.schedule.createMatch") }}
-        </UButton>
       </div>
     </div>
 

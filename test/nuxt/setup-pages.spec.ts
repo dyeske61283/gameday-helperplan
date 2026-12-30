@@ -101,7 +101,7 @@ describe("plan setup", () => {
       route: `/plans/${store.plan!.id}/setup`,
       global: { plugins: [pinia] },
     });
-    await component.findAll("input")[0]!.setValue("Unsaved club");
+    await component.get("main input").setValue("Unsaved club");
     const router = (component.vm as typeof component.vm & { $router: { push: (path: string) => Promise<void>; currentRoute: { value: { fullPath: string } } } }).$router;
     const navigation = router.push(`/plans/${store.plan!.id}/teams`);
     await flushPromises();
@@ -127,7 +127,7 @@ describe("plan setup", () => {
       route: `/plans/${store.plan!.id}/setup`,
       global: { plugins: [pinia] },
     });
-    await component.findAll("input")[0]!.setValue("Saved club");
+    await component.get("main input").setValue("Saved club");
     const router = (component.vm as typeof component.vm & { $router: { push: (path: string) => Promise<void>; currentRoute: { value: { fullPath: string } } } }).$router;
     const navigation = router.push("/destination");
     await flushPromises();

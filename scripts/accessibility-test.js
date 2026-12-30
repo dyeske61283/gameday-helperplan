@@ -202,6 +202,7 @@ function buildPlanRoutes(seededPlanUrl) {
     matchId,
     routes: [
       seeded.href,
+      planPath("/organizer"),
       planPath("/assignments"),
       planPath("/teams"),
       planPath("/cockpit"),

@@ -152,6 +152,46 @@
     "needed": "Gesucht"
   },
   "ui": {
+    "planNav": {
+      "label": "Plan-Navigation",
+      "fixtures": "Vereinsspiele",
+      "cockpit": "Helfer-Cockpit",
+      "organizer": "Organisator-Steuerung"
+    },
+    "switcher": {
+      "selectedPerson": "Ausgewählte Person",
+      "selectPerson": "Person auswählen"
+    },
+    "preferences": {
+      "menu": "Einstellungen",
+      "language": "Sprache",
+      "theme": "Darstellung",
+      "themeSystem": "System",
+      "themeLight": "Hell",
+      "themeDark": "Dunkel"
+    },
+    "search": {
+      "label": "Spiele und Personen suchen",
+      "placeholder": "Spiele und Personen suchen",
+      "fixtures": "Spiele",
+      "people": "Personen",
+      "noResults": "Keine passenden Spiele oder Personen."
+    },
+    "organizer": {
+      "title": "Organisator-Steuerung",
+      "description": "Zuweisungen, Einsatzbereitschaft, Teams und Planeinrichtung verwalten.",
+      "readiness": "Einsatzbereitschaft",
+      "openDuties": "Offene Aufgaben",
+      "assignedDuties": "Zugewiesene Aufgaben",
+      "fixtures": "Spiele",
+      "manageAssignments": "Zuweisungen verwalten",
+      "noGamedays": "Noch keine Spieltage. Erstellen Sie den ersten Spieltag, um den Spielplan aufzubauen."
+    },
+    "dutyLinks": {
+      "helperCockpit": "Helfer-Cockpit",
+      "editAssignment": "Organisator-Zuweisung",
+      "fixtureDetails": "Spieldetails"
+    },
     "error": {
       "notFound": "Seite nicht gefunden",
       "notFoundDescription": "Die angeforderte Seite existiert nicht oder wurde verschoben.",

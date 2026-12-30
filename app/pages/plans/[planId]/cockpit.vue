@@ -14,8 +14,19 @@ usePlanInit();
 function planLink(path = "") {
   const planId = String(route.params.planId);
   const pathname = `/plans/${planId}${path}`;
-  return createPlanLink(planId, planStore.key!, pathname);
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
 }
+function assignmentLink(scope: "match" | "gameday", parentId: string, dutyId: string) {
+  const planId = String(route.params.planId);
+  const params = new URLSearchParams({ [scope]: parentId, duty: dutyId });
+  const pathname = `/plans/${planId}/assignments?${params.toString()}`;
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
+}
+watch([() => route.query.member, () => planStore.plan], () => {
+  const memberId = typeof route.query.member === "string" ? route.query.member : "";
+  if (memberId && planStore.members[memberId])
+    planStore.selectedMemberId = memberId;
+}, { immediate: true });
 function downloadDuties() {
   if (!planStore.plan || !planStore.selectedMemberId)
     return;
@@ -82,14 +93,37 @@ const duties = computed(() => {
       {{ $t("ui.cockpit.youHaveNoPersonalDuties") }}
     </div>
     <div v-else class="space-y-3">
-      <NuxtLink v-for="{ match, slot, gameday } in duties" :key="slot.id" :to="match ? planLink(`/matches/${match.id}`) : planLink()" class="block rounded-xl border p-4 hover:border-primary">
-        <p class="font-semibold">
-          {{ planStore.roles.find(role => role.id === slot.roleId)?.name || slot.roleId }}
-        </p>
-        <p class="text-sm text-on-surface-muted">
-          {{ match ? $t("ui.matchVersus", { home: planStore.teams[match.homeTeamId]?.name || match.homeTeamId, away: match.awayTeamName }) : $t("ui.gamedayDuty", { date: gameday?.date }) }}
-        </p>
-      </NuxtLink>
+      <article v-for="{ match, slot, gameday } in duties" :key="slot.id" class="space-y-3 rounded-xl border p-4">
+        <div>
+          <p class="font-semibold">
+            {{ planStore.roles.find(role => role.id === slot.roleId)?.name || slot.roleId }}
+          </p>
+          <p class="text-sm text-on-surface-muted">
+            {{ match ? $t("ui.matchVersus", { home: planStore.teams[match.homeTeamId]?.name || match.homeTeamId, away: match.awayTeamName }) : $t("ui.gamedayDuty", { date: gameday?.date }) }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <NuxtLink
+            v-if="match"
+            :to="planLink(`/matches/${match.id}`)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.fixtureDetails") }}
+          </NuxtLink>
+          <NuxtLink
+            :to="planLink(`/cockpit${planStore.selectedMemberId ? `?member=${planStore.selectedMemberId}` : ''}`)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.helperCockpit") }}
+          </NuxtLink>
+          <NuxtLink
+            :to="assignmentLink(match ? 'match' : 'gameday', match ? match.id : gameday!.id, slot.id)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.editAssignment") }}
+          </NuxtLink>
+        </div>
+      </article>
     </div>
   </UContainer>
 </template>

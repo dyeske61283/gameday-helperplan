@@ -152,6 +152,46 @@
     "needed": "Needed"
   },
   "ui": {
+    "planNav": {
+      "label": "Plan navigation",
+      "fixtures": "Club fixtures",
+      "cockpit": "Helper cockpit",
+      "organizer": "Organizer control panel"
+    },
+    "switcher": {
+      "selectedPerson": "Selected person",
+      "selectPerson": "Select person"
+    },
+    "preferences": {
+      "menu": "Preferences",
+      "language": "Language",
+      "theme": "Theme",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark"
+    },
+    "search": {
+      "label": "Search fixtures and people",
+      "placeholder": "Search fixtures and people",
+      "fixtures": "Fixtures",
+      "people": "People",
+      "noResults": "No matching fixtures or people."
+    },
+    "organizer": {
+      "title": "Organizer control panel",
+      "description": "Manage assignments, readiness, teams, and plan setup.",
+      "readiness": "Readiness",
+      "openDuties": "Open duties",
+      "assignedDuties": "Assigned duties",
+      "fixtures": "Fixtures",
+      "manageAssignments": "Manage assignments",
+      "noGamedays": "No gamedays yet. Create the first gameday to start building this schedule."
+    },
+    "dutyLinks": {
+      "helperCockpit": "Helper cockpit",
+      "editAssignment": "Organizer assignment",
+      "fixtureDetails": "Fixture details"
+    },
     "error": {
       "notFound": "Page not found",
       "notFoundDescription": "The page you requested does not exist or has moved.",

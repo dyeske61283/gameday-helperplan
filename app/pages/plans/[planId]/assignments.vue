@@ -49,6 +49,37 @@ function selectMember(memberId: string) {
 
 usePlanInit();
 
+const handledDeepLink = ref(false);
+function openDutyFromQuery() {
+  if (!planStore.plan || handledDeepLink.value)
+    return;
+  const dutyId = typeof route.query.duty === "string" ? route.query.duty : "";
+  const matchId = typeof route.query.match === "string" ? route.query.match : "";
+  const gamedayId = typeof route.query.gameday === "string" ? route.query.gameday : "";
+  if (!dutyId || (!matchId && !gamedayId))
+    return;
+  if (matchId) {
+    const match = planStore.matches[matchId];
+    const slot = match?.slots.find(candidate => candidate.id === dutyId);
+    if (match && slot) {
+      openAssignmentModal("match", match.id, slot);
+      handledDeepLink.value = true;
+    }
+    return;
+  }
+  const gameday = planStore.gamedays[gamedayId];
+  const slot = gameday?.slots.find(candidate => candidate.id === dutyId);
+  if (gameday && slot) {
+    openAssignmentModal("gameday", gameday.id, slot);
+    handledDeepLink.value = true;
+  }
+}
+watch(
+  [() => planStore.plan, () => route.query.match, () => route.query.gameday, () => route.query.duty],
+  openDutyFromQuery,
+  { immediate: true },
+);
+
 const planLink = computed(() => {
   const pathname = `/plans/${String(route.params.planId)}`;
   return planStore.key ? createPlanLink(String(route.params.planId), planStore.key, pathname) : `${pathname}${route.hash}`;

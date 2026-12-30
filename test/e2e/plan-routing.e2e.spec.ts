@@ -54,7 +54,7 @@ function monitorSharePage(page: Page) {
       }
 
       try {
-        await page.getByRole("button", { name: "Copy share link" }).waitFor({ timeout: 15000 });
+        await page.getByRole("navigation", { name: "Plan navigation" }).waitFor({ timeout: 15000 });
         return;
       }
       catch {
@@ -162,7 +162,17 @@ describe("plan-scoped routing", async () => {
     expect(allFixturesUrl.hash).toBe(seededPlanHash);
     expect(await page.getByText("Claiming as").count()).toBe(0);
     await allFixturesLink.click();
-    await page.getByRole("button", { name: "Copy share link" }).waitFor();
+    const planNav = page.getByRole("navigation", { name: "Plan navigation" });
+    await planNav.waitFor();
+    const cockpitNavUrl = new URL(await planNav.getByRole("link", { name: "Helper cockpit" }).getAttribute("href")!, page.url());
+    expect(cockpitNavUrl.pathname).toBe(`/plans/${planId}/cockpit`);
+    expect(cockpitNavUrl.hash).toBe(seededPlanHash);
+    const organizerNav = planNav.getByRole("link", { name: "Organizer control panel" });
+    const organizerNavUrl = new URL(await organizerNav.getAttribute("href")!, page.url());
+    expect(organizerNavUrl.pathname).toBe(`/plans/${planId}/organizer`);
+    expect(organizerNavUrl.hash).toBe(seededPlanHash);
+    await organizerNav.click();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
 
     const teamsLink = page.getByRole("link", { name: "Teams & Roster" });
     const teamsUrl = new URL(await teamsLink.getAttribute("href")!, page.url());
@@ -172,9 +182,9 @@ describe("plan-scoped routing", async () => {
     await page.getByRole("heading", { name: "Teams" }).waitFor();
 
     await page.goBack();
-    await page.getByRole("button", { name: "Copy share link" }).waitFor();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
 
-    const assignmentsLink = page.getByRole("link", { name: "Manage Duties" });
+    const assignmentsLink = page.getByRole("link", { name: "Manage assignments" });
     const assignmentsUrl = new URL(await assignmentsLink.getAttribute("href")!, page.url());
     expect(assignmentsUrl.pathname).toBe(`/plans/${planId}/assignments`);
     expect(assignmentsUrl.hash).toBe(seededPlanHash);
@@ -234,7 +244,7 @@ describe("plan-scoped routing", async () => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await context.addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await page.goto(seededPlanUrl.startsWith("http") ? seededPlanUrl : testUrl(seededPlanUrl), { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Copy share link" }).waitFor();
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
     await page.getByRole("button", { name: "Calendar", exact: true }).click();
     await page.locator("[id^='calendar-']").first().waitFor();
     await page.getByRole("button", { name: "Timeline" }).click();
@@ -469,7 +479,7 @@ describe("plan-scoped routing", async () => {
     await page.goto(testUrl(`/plans/${editPlanId}/setup${editPlanHash}`), { waitUntil: "domcontentloaded" });
     await page.getByLabel("Club name").waitFor();
 
-    const clubName = page.locator("input").first();
+    const clubName = page.getByLabel("Club name");
     await clubName.fill("Browser Edited Club");
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.getByText("Saved").waitFor();
@@ -505,6 +515,8 @@ describe("plan-scoped routing", async () => {
     }));
     await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await waitForShareControl(seededPlanUrl.startsWith("http") ? seededPlanUrl : testUrl(seededPlanUrl));
+    await page.getByRole("link", { name: "Organizer control panel" }).click();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
     await page.getByRole("button", { name: "Copy share link" }).click();
     const status = page.getByRole("status").filter({ hasText: "Share link copied." });
     await status.waitFor();
@@ -521,6 +533,8 @@ describe("plan-scoped routing", async () => {
     }));
     await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await waitForShareControl(seededPlanUrl.startsWith("http") ? seededPlanUrl : testUrl(seededPlanUrl));
+    await page.getByRole("link", { name: "Organizer control panel" }).click();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
     await page.getByRole("button", { name: "Copy share link" }).click();
     const alert = page.getByRole("alert");
     await alert.waitFor();

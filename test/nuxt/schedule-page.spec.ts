@@ -3,6 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
+import OrganizerPage from "../../app/pages/plans/[planId]/organizer.vue";
 import { usePlanStore } from "../../app/stores/plan";
 import { parseSeasonPlan } from "../../app/utils/plan-types";
 import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
@@ -101,7 +102,7 @@ describe("schedule page", () => {
     expect(page.find("button[aria-label^='Remove ']").exists()).toBe(false);
   });
 
-  it("offers to create the first gameday and hides empty schedule stats", async () => {
+  it("offers to create the first gameday from the organizer panel", async () => {
     const store = usePlanStore();
     store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
     store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
@@ -110,13 +111,11 @@ describe("schedule page", () => {
         store.plan = draft;
       return true;
     });
-    const page = await mountSuspended(SchedulePage, {
-      route: "/plans/test-plan",
+    const page = await mountSuspended(OrganizerPage, {
+      route: "/plans/test-plan/organizer",
       global: { plugins: [pinia] },
     });
-    expect(page.text()).not.toContain("Total Matches");
     await page.findAll("button").find(button => button.text() === "Create gameday")!.trigger("click");
-    expect(page.text()).not.toContain("No gamedays found");
     await page.get("input[type='date']").setValue("2026-10-25");
     await page.findAll("form input[type='time']").at(0)!.setValue("12:00");
     await page.findAll("form input[type='time']").at(1)!.setValue("18:00");
@@ -126,31 +125,28 @@ describe("schedule page", () => {
 
     expect(Object.values(store.gamedays)).toHaveLength(1);
     expect(Object.values(store.gamedays)[0]).toMatchObject({ date: "2026-10-25", locationId: "hall", openingTime: "12:00:00", closingTime: "18:00:00", notes: "Bring the key", slots: [] });
-    expect(page.text()).toContain("Closes: 18:00");
-    expect(page.text()).toContain("Bring the key");
+    expect(page.text()).toContain("2026-10-25");
     expect(save).toHaveBeenCalledOnce();
   });
 
-  it("keeps the create-gameday action available while a search filter is active", async () => {
+  it("keeps the fixtures page informational about an empty schedule", async () => {
     const store = usePlanStore();
     store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
-    store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
     const page = await mountSuspended(SchedulePage, {
       route: "/plans/test-plan",
       global: { plugins: [pinia] },
     });
 
-    await page.get("input[placeholder='Filter by your name, team, or date...']").setValue("no-such-team");
-
-    expect(page.findAll("button").some(button => button.text() === "Create gameday")).toBe(true);
+    expect(page.text()).toContain("No gamedays found");
+    expect(page.findAll("button").some(button => button.text() === "Create gameday")).toBe(false);
   });
 
   it("leaves the plan unchanged when gameday creation is cancelled", async () => {
     const store = usePlanStore();
     store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
     store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
-    const page = await mountSuspended(SchedulePage, {
-      route: "/plans/test-plan",
+    const page = await mountSuspended(OrganizerPage, {
+      route: "/plans/test-plan/organizer",
       global: { plugins: [pinia] },
     });
     const before = JSON.stringify(store.plan);
@@ -181,8 +177,8 @@ describe("schedule page", () => {
       store.plan = draft!;
       return true;
     });
-    const page = await mountSuspended(SchedulePage, {
-      route: "/plans/test-plan",
+    const page = await mountSuspended(OrganizerPage, {
+      route: "/plans/test-plan/organizer",
       global: { plugins: [pinia] },
     });
     const before = JSON.stringify(store.plan);

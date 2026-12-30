@@ -20,6 +20,17 @@ const cockpitLink = computed(() => {
   const pathname = `/plans/${planId}/cockpit`;
   return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
 });
+function memberCockpitLink(memberId?: string | null) {
+  const planId = String(route.params.planId);
+  const pathname = `/plans/${planId}/cockpit${memberId ? `?member=${encodeURIComponent(memberId)}` : ""}`;
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
+}
+function assignmentLink(slot: Slot) {
+  const planId = String(route.params.planId);
+  const params = new URLSearchParams({ match: match.value!.id, duty: slot.id });
+  const pathname = `/plans/${planId}/assignments?${params.toString()}`;
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
+}
 function planLink(path = "") {
   const planId = String(route.params.planId);
   const pathname = `/plans/${planId}${path}`;
@@ -100,20 +111,36 @@ async function resumeClaim() {
         </p>
       </header>
       <div v-if="match.slots.length" class="space-y-3">
-        <div v-for="slot in match.slots" :key="slot.id" class="flex items-center justify-between gap-4 rounded-xl border p-4">
-          <div>
-            <p class="font-semibold">
-              {{ roleName(slot) }}
-            </p><p class="text-sm" style="color: var(--color-on-surface-variant)">
-              {{ slot.assignedMemberId ? planStore.members[slot.assignedMemberId]?.name : slot.assignmentStatus === 'CANCELLED' ? $t("ui.cancelled") : $t("ui.open") }}
-            </p>
+        <div v-for="slot in match.slots" :key="slot.id" class="space-y-3 rounded-xl border p-4">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <p class="font-semibold">
+                {{ roleName(slot) }}
+              </p><p class="text-sm" style="color: var(--color-on-surface-variant)">
+                {{ slot.assignedMemberId ? planStore.members[slot.assignedMemberId]?.name : slot.customHelperName || (slot.assignmentStatus === 'CANCELLED' ? $t("ui.cancelled") : $t("ui.open")) }}
+              </p>
+            </div>
+            <UButton v-if="slot.assignmentStatus === 'OPEN'" :disabled="!canClaim(slot)" @click="claim(slot)">
+              {{ selectedMember ? 'Claim' : 'Select member' }}
+            </UButton>
+            <UBadge v-else>
+              {{ slot.assignmentStatus }}
+            </UBadge>
           </div>
-          <UButton v-if="slot.assignmentStatus === 'OPEN'" :disabled="!canClaim(slot)" @click="claim(slot)">
-            {{ selectedMember ? 'Claim' : 'Select member' }}
-          </UButton>
-          <UBadge v-else>
-            {{ slot.assignmentStatus }}
-          </UBadge>
+          <div v-if="slot.assignedMemberId || slot.customHelperName || slot.assignmentStatus !== 'OPEN'" class="flex flex-wrap gap-3 text-sm">
+            <NuxtLink
+              :to="memberCockpitLink(slot.assignedMemberId)"
+              class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {{ $t("ui.dutyLinks.helperCockpit") }}
+            </NuxtLink>
+            <NuxtLink
+              :to="assignmentLink(slot)"
+              class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {{ $t("ui.dutyLinks.editAssignment") }}
+            </NuxtLink>
+          </div>
         </div>
       </div>
       <div v-else class="rounded-xl border border-dashed p-8 text-center">

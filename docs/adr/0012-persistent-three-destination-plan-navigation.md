@@ -65,5 +65,9 @@ existing deep links that remain applicable.
 
 ## Implementation State
 
-Pending. Supersedes ADR 0010; route-scoping and key handling from ADR 0006
-remain implemented.
+Implemented in #115. The plan shell exposes persistent club-fixtures, helper
+cockpit, and organizer control panel destinations with the selected-person
+switcher top-right and language/theme in a secondary preferences menu. The
+organizer panel lives at `/plans/:planId/organizer` and links to the preserved
+`/assignments`, `/teams`, and `/setup` routes. Supersedes ADR 0010;
+route-scoping and key handling from ADR 0006 remain implemented.
