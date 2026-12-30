@@ -647,6 +647,147 @@ describe("usePlanStore", () => {
     expect(store.plan!.matches).toEqual({});
   });
 
+  describe("duty management", () => {
+    function planWithDuties() {
+      const store = usePlanStore();
+      store.createNewPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "plan-key");
+      store.plan!.config.roles = [
+        { id: "timekeeper", name: "Timekeeper", scope: "match" },
+        { id: "secretary", name: "Secretary", scope: "match" },
+        { id: "hall", name: "Hall opening", scope: "gameday" },
+      ];
+      const match = (id: string, ...roleIds: string[]) => ({
+        id,
+        time: new Date("2026-10-25T17:00:00.000Z"),
+        homeTeamId: "team-1",
+        awayTeamName: "Visitors",
+        updatedAt: new Date(0),
+        slots: roleIds.map(roleId => ({ id: `${id}-${roleId}`, roleId, assignedMemberId: null, assignmentStatus: "OPEN" as const, updatedAt: new Date(0) })),
+      });
+      store.plan!.matches = { m1: match("m1"), m2: match("m2", "timekeeper"), m3: match("m3") };
+      store.plan!.gamedays = { g1: { id: "g1", date: "2026-10-25", locationId: "location-1", matchIds: ["m1"], slots: [], updatedAt: new Date(0) } };
+      return store;
+    }
+
+    it("adds, edits, and removes an open duty on a draft for matches and gamedays", () => {
+      const store = planWithDuties();
+      const draft = structuredClone(toRaw(store.plan!));
+
+      const duty = store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper", draft);
+      expect(duty).toMatchObject({ roleId: "timekeeper", assignmentStatus: "OPEN", assignedMemberId: null });
+      store.updateDuty({ scope: "match", parentId: "m1", dutyId: duty.id }, "secretary", draft);
+      expect(draft.matches.m1!.slots.map(slot => slot.roleId)).toEqual(["secretary"]);
+      store.deleteDuty({ scope: "match", parentId: "m1", dutyId: duty.id }, draft);
+      expect(draft.matches.m1!.slots).toEqual([]);
+
+      store.addDuty({ scope: "gameday", parentId: "g1" }, "hall", draft);
+      expect(draft.gamedays.g1!.slots.map(slot => slot.roleId)).toEqual(["hall"]);
+      expect(store.plan!.matches.m1!.slots).toEqual([]);
+      expect(store.plan!.gamedays.g1!.slots).toEqual([]);
+    });
+
+    it("reports scope mismatches and occupied duties with localized keys and leaves the plan unchanged", () => {
+      const store = planWithDuties();
+      store.plan!.matches.m2!.slots[0]!.assignmentStatus = "ASSIGNED";
+      store.plan!.matches.m2!.slots[0]!.assignedMemberId = "member-1";
+      const before = JSON.stringify(store.plan);
+
+      expect(() => store.addDuty({ scope: "match", parentId: "m1" }, "hall")).toThrow("ui.duties.scopeMismatch");
+      expect(() => store.addDuty({ scope: "gameday", parentId: "g1" }, "timekeeper")).toThrow("ui.duties.scopeMismatch");
+      expect(() => store.updateDuty({ scope: "match", parentId: "m1", dutyId: "missing" }, "timekeeper")).toThrow("ui.duties.gone");
+      expect(() => store.addDuty({ scope: "match", parentId: "m1" }, "missing-role")).toThrow("ui.duties.gone");
+      expect(() => store.addDuty({ scope: "match", parentId: "missing" }, "timekeeper")).toThrow("ui.duties.gone");
+      expect(() => store.updateDuty({ scope: "match", parentId: "m2", dutyId: "m2-timekeeper" }, "secretary")).toThrow("ui.duties.occupied");
+      expect(() => store.deleteDuty({ scope: "match", parentId: "m2", dutyId: "m2-timekeeper" })).toThrow("ui.duties.occupied");
+
+      expect(JSON.stringify(store.plan)).toBe(before);
+    });
+
+    it("bulk-adds roles to the selected matches and skips duties that already exist", () => {
+      const store = planWithDuties();
+
+      expect(store.addDuties("match", ["m1", "m2", "m3"], ["timekeeper", "secretary"])).toHaveLength(5);
+      for (const id of ["m1", "m2", "m3"])
+        expect(store.plan!.matches[id]!.slots.map(slot => slot.roleId)).toEqual(["timekeeper", "secretary"]);
+      expect(store.addDuties("match", ["m1", "m2", "m3"], ["timekeeper", "secretary"])).toHaveLength(0);
+      expect(store.plan!.matches.m2!.slots).toHaveLength(2);
+
+      const before = JSON.stringify(store.plan);
+      expect(() => store.addDuties("match", ["m1", "m2"], ["timekeeper", "hall"])).toThrow("ui.duties.scopeMismatch");
+      expect(JSON.stringify(store.plan)).toBe(before);
+    });
+
+    it("assigns, reassigns, and clears gameday duties with the shared rules", () => {
+      const store = planWithDuties();
+      store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+      store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+      const slot = store.addDuty({ scope: "gameday", parentId: "g1" }, "hall_key");
+      const eligible = store.addMember({ name: "Eligible", skillIds: ["esb"] })!;
+      const ineligible = store.addMember({ name: "Ineligible" })!;
+      const other = store.addMember({ name: "Other", skillIds: ["esb"] })!;
+      const duty = { scope: "gameday", parentId: "g1", dutyId: slot.id } as const;
+
+      expect(() => store.assignDuty(duty, ineligible.id)).toThrow("required capability");
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null });
+
+      store.assignDuty(duty, eligible.id);
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: eligible.id });
+      expect(store.isDirty).toBe(true);
+
+      store.assignDuty(duty, other.id);
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: other.id, customHelperName: null });
+
+      store.assignDuty(duty, null, "Guest Helper");
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: null, customHelperName: "Guest Helper" });
+
+      slot.assignmentStatus = "COMPLETED";
+      store.assignDuty(duty, null, null);
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null, customHelperName: null });
+    });
+
+    it("clears a duty through unassign semantics, resetting check-in", () => {
+      const store = planWithDuties();
+      store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+      store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+      const slot = store.addDuty({ scope: "gameday", parentId: "g1" }, "hall_key");
+      const member = store.addMember({ name: "Eligible", skillIds: ["esb"] })!;
+      const duty = { scope: "gameday", parentId: "g1", dutyId: slot.id } as const;
+
+      expect(() => store.unassignDuty(duty)).toThrow("not assigned");
+      store.assignDuty(duty, member.id);
+      store.plan!.gamedays.g1!.slots[0]!.checkedIn = true;
+      store.unassignDuty(duty);
+
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null, customHelperName: null, checkedIn: false });
+    });
+
+    it("keeps bulk-added duties after the plan is saved and reloaded", async () => {
+      let savedBlob = "";
+      let savedRevision = 0;
+      vi.stubGlobal("$fetch", vi.fn(async (_url: string, options?: { method?: string; body?: { blob: string; expectedRevision: number } }) => {
+        if (options?.method === "POST") {
+          savedBlob = options.body!.blob;
+          savedRevision = options.body!.expectedRevision + 1;
+          return { revision: savedRevision };
+        }
+        return { blob: savedBlob, revision: savedRevision };
+      }));
+      const store = planWithDuties();
+      store.addDuties("match", ["m1", "m2", "m3"], ["timekeeper", "secretary"]);
+
+      expect(await store.savePlan()).toBe(true);
+      store.plan = null;
+      await store.loadPlan("f530083d-8c74-4f10-931a-dd877ee7b52c", "plan-key");
+
+      expect(store.plan).not.toBeNull();
+      const reloaded = store.plan!;
+      for (const id of ["m1", "m2", "m3"])
+        expect(reloaded.matches[id]?.slots.map(slot => slot.roleId)).toEqual(["timekeeper", "secretary"]);
+      expect(reloaded.matches.m3?.slots.every(slot => slot.assignmentStatus === "OPEN" && slot.assignedMemberId === null)).toBe(true);
+      vi.unstubAllGlobals();
+    });
+  });
+
   describe("example plan loading", () => {
     it("should load the example plan into state", () => {
       const store = usePlanStore();

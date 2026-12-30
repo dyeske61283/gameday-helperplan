@@ -430,7 +430,7 @@ describe("plan-scoped routing", async () => {
     await page.goto(testUrl(`/plans/${seededPlanId}/assignments${seededPlanHash}`), { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Duty Assignments" }).waitFor();
 
-    await page.getByText("Wischer 1", { exact: true }).first().click();
+    await page.getByRole("button", { name: /Wischer 1/ }).first().click();
     await page.getByRole("dialog", { name: "Assign Helper to Slot" }).waitFor();
     await page.getByLabel("Or Custom Guest / Volunteer Name").fill("Browser Guest");
     const saveAssignment = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/${seededPlanId}`);
@@ -442,7 +442,7 @@ describe("plan-scoped routing", async () => {
     await page.getByRole("heading", { name: "Duty Assignments" }).waitFor();
     await page.getByText("Browser Guest", { exact: true }).waitFor();
 
-    await page.getByText("Wischer 1", { exact: true }).first().click();
+    await page.getByRole("button", { name: /Wischer 1/ }).first().click();
     const assignmentDialog = page.getByRole("dialog", { name: "Assign Helper to Slot" });
     await assignmentDialog.getByRole("button", { name: "All Club Members" }).click();
     await assignmentDialog.getByText("Mustafa Gabler", { exact: true }).click();

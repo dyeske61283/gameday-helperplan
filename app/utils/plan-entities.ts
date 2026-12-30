@@ -124,7 +124,8 @@ function touch(plan: SeasonPlan, now: Date): void {
   plan.lastUpdated = now;
 }
 
-function occupiedDuty(slot: Slot): boolean {
+/** True unless a duty is open and unassigned, which is the only state it may be edited or deleted in. */
+export function isDutyOccupied(slot: Slot): boolean {
   return slot.assignmentStatus !== "OPEN" || !!slot.assignedMemberId || !!slot.customHelperName;
 }
 
@@ -570,7 +571,7 @@ export function deleteGameday(plan: SeasonPlan, gamedayId: string, now = new Dat
   if (gameday.matchIds.length)
     references.push({ type: "match", id: gameday.matchIds.join(", "), field: "matchIds" });
   for (const slot of gameday.slots) {
-    if (occupiedDuty(slot))
+    if (isDutyOccupied(slot))
       references.push({ type: "duty", id: `${gamedayId}/${slot.id}`, field: slot.assignmentStatus });
   }
   if (references.length)
@@ -647,7 +648,7 @@ export function deleteMatch(plan: SeasonPlan, matchId: string, now = new Date())
       references.push({ type: "gameday", id: gameday.id, field: "matchIds" });
   }
   for (const slot of match.slots) {
-    if (occupiedDuty(slot))
+    if (isDutyOccupied(slot))
       references.push({ type: "duty", id: `${matchId}/${slot.id}`, field: slot.assignmentStatus });
   }
   if (references.length)
@@ -673,20 +674,45 @@ function requireRoleForScope(plan: SeasonPlan, roleId: string, scope: DutyScope)
   return role;
 }
 
-export function addDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, input: { roleId: string }, now = new Date(), idFactory: IdFactory = defaultIdFactory): Slot {
-  const parent = getDutyParent(plan, scope, parentId);
-  requireRoleForScope(plan, input.roleId, scope);
+function openDuty(parent: { slots: Slot[]; updatedAt: Date }, roleId: string, now: Date, idFactory: IdFactory): Slot {
   const slot: Slot = {
     id: idFactory("duty"),
-    roleId: input.roleId,
+    roleId,
     assignedMemberId: null,
     assignmentStatus: "OPEN",
     updatedAt: now,
   };
   parent.slots.push(slot);
   parent.updatedAt = now;
+  return slot;
+}
+
+export function addDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, input: { roleId: string }, now = new Date(), idFactory: IdFactory = defaultIdFactory): Slot {
+  const parent = getDutyParent(plan, scope, parentId);
+  requireRoleForScope(plan, input.roleId, scope);
+  const slot = openDuty(parent, input.roleId, now, idFactory);
   touch(plan, now);
   return slot;
+}
+
+/**
+ * Add every role to every parent in one step. A parent that already has the
+ * role is skipped, so repeating a bulk add never duplicates duties. Every
+ * parent and role is validated before the first duty is created.
+ */
+export function addDuties(plan: SeasonPlan, scope: DutyScope, parentIds: string[], roleIds: string[], now = new Date(), idFactory: IdFactory = defaultIdFactory): Slot[] {
+  const parents = [...new Set(parentIds)].map(parentId => getDutyParent(plan, scope, parentId));
+  const roles = [...new Set(roleIds)].map(roleId => requireRoleForScope(plan, roleId, scope).id);
+  const added: Slot[] = [];
+  for (const parent of parents) {
+    for (const roleId of roles) {
+      if (!parent.slots.some(slot => slot.roleId === roleId))
+        added.push(openDuty(parent, roleId, now, idFactory));
+    }
+  }
+  if (added.length)
+    touch(plan, now);
+  return added;
 }
 
 export function updateDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, dutyId: string, patch: { roleId?: string }, now = new Date()): Slot {
@@ -694,7 +720,7 @@ export function updateDuty(plan: SeasonPlan, scope: DutyScope, parentId: string,
   const slot = parent.slots.find(candidate => candidate.id === dutyId);
   if (!slot)
     fail("NOT_FOUND", `Duty not found: ${dutyId}`);
-  if (occupiedDuty(slot))
+  if (isDutyOccupied(slot))
     fail("INVALID_STATE", `Cannot edit duty ${dutyId}: unassign it first`);
   if (patch.roleId !== undefined)
     slot.roleId = requireRoleForScope(plan, patch.roleId, scope).id;
@@ -710,7 +736,7 @@ export function deleteDuty(plan: SeasonPlan, scope: DutyScope, parentId: string,
   if (index === -1)
     fail("NOT_FOUND", `Duty not found: ${dutyId}`);
   const slot = parent.slots[index]!;
-  if (occupiedDuty(slot)) {
+  if (isDutyOccupied(slot)) {
     const state = slot.assignmentStatus === "OPEN" ? "occupied" : slot.assignmentStatus.toLowerCase();
     fail("REFERENCE_CONFLICT", `Cannot delete duty ${dutyId}: ${state}; unassign it first`);
   }

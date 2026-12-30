@@ -15,6 +15,7 @@ Claiming an open eligible duty is immediately binding and requires no approval. 
 
 - Slots persist `assignmentStatus` as `OPEN`, `ASSIGNED`, `COMPLETED`, or `CANCELLED`; legacy occupancy is migrated to `OPEN` or `ASSIGNED` when plans are loaded.
 - Current `SeasonPlan` schema version is 2. The v0/v1 → v2 migration adds `assignmentStatus` based on occupancy and defaults missing match/gameday `slots` to `[]`; decrypted plans are migrated and validated on the client before becoming active.
+- The legacy `helperTeamId: "club-wide"` sentinel means "no responsible team". It is dropped when any plan is parsed (whatever its schema version), so existing plans show and edit as having no helper team rather than referencing a missing team.
 - Timestamp fields accept stored epoch milliseconds and ISO date-time strings (the latter are produced when serialized `Date` values are saved). Empty club email/homepage values are valid during initial setup.
 - Current-schema validation is strict: unexpected fields are rejected rather than silently dropped on a later save.
 - Changes to the plan Zod schema must review/update its schema snapshot, supported migration(s), and legacy fixture. Run `pnpm test:plan-schema` locally; the same test runs in CI.

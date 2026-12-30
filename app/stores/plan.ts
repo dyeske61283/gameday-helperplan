@@ -1,4 +1,4 @@
-import type { AutoAssignOptions } from "../utils/helper-assignment";
+import type { AutoAssignOptions, DutyRef, DutyScope } from "../utils/helper-assignment";
 import type { PlanMergeConflict } from "../utils/plan-merge";
 import type {
   Gameday,
@@ -8,6 +8,7 @@ import type {
   NewPlanMetadata,
   Role,
   SeasonPlan,
+  Slot,
   Team,
 } from "../utils/plan-types";
 import { useLocalStorage } from "@vueuse/core";
@@ -15,13 +16,15 @@ import { defineStore, skipHydrate } from "pinia";
 import { computed, ref, toRaw } from "vue";
 import examplePlan from "../../test/fixtures/plan-2025-2026.json";
 import { useDecryption, useEncryption } from "../composables/use-crypto";
-import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment } from "../utils/helper-assignment";
+import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment, unassignDuty as unassignDutyOperation } from "../utils/helper-assignment";
 import {
-  addDuty,
+  addDuties as addDutiesOperation,
+  addDuty as addDutyOperation,
   addGameday as addGamedayOperation,
   addMatch as addMatchOperation,
   addMember as addMemberOperation,
   addTeam as addTeamOperation,
+  deleteDuty as deleteDutyOperation,
   deleteMember as deleteMemberOperation,
   deleteTeam as deleteTeamOperation,
   PlanDomainError,
@@ -29,6 +32,7 @@ import {
   replaceRoles,
   setMatchHelperTeam,
   updateClub,
+  updateDuty as updateDutyOperation,
   updateGameday as updateGamedayOperation,
   updateMember as updateMemberOperation,
   updatePlanSeason,
@@ -56,6 +60,22 @@ function saveErrorKey(err: unknown): string {
 function scheduleError(err: unknown): Error {
   if (err instanceof PlanDomainError)
     return new Error(err.code === "NOT_FOUND" ? "ui.schedule.referenceInvalid" : "ui.schedule.invalidDetails");
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+/**
+ * Map duty-operation failures to the duty editor's translation keys.
+ * Scope is the only validation rule when creating or re-rolling a duty.
+ */
+function dutyError(err: unknown): Error {
+  if (err instanceof PlanDomainError) {
+    if (err.code === "VALIDATION")
+      return new Error("ui.duties.scopeMismatch");
+    if (err.code === "NOT_FOUND")
+      return new Error("ui.duties.gone");
+    if (err.code === "INVALID_STATE" || err.code === "REFERENCE_CONFLICT")
+      return new Error("ui.duties.occupied");
+  }
   return err instanceof Error ? err : new Error(String(err));
 }
 
@@ -576,7 +596,7 @@ export const usePlanStore = defineStore("plan", () => {
     try {
       match = addMatchOperation(target, { ...data, time: new Date(data.time) });
       for (const roleId of data.roleIds ?? [])
-        addDuty(target, "match", match.id, { roleId });
+        addDutyOperation(target, "match", match.id, { roleId });
       updateGamedayOperation(target, gameday.id, { matchIds: [...gameday.matchIds, match.id] });
       return match;
     }
@@ -651,6 +671,53 @@ export const usePlanStore = defineStore("plan", () => {
     }
   }
 
+  // --- Domain Methods: Duties (the same operations the CLI uses) ---
+
+  function addDuty(ref: { scope: DutyScope; parentId: string }, roleId: string, target = plan.value): Slot {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return addDutyOperation(target, ref.scope, ref.parentId, { roleId }, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  function updateDuty(ref: DutyRef, roleId: string, target = plan.value): Slot {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return updateDutyOperation(target, ref.scope, ref.parentId, ref.dutyId, { roleId }, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  function deleteDuty(ref: DutyRef, target = plan.value): void {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      deleteDutyOperation(target, ref.scope, ref.parentId, ref.dutyId, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
+  /** Add every role to every parent, skipping parents that already have the role. */
+  function addDuties(scope: DutyScope, parentIds: string[], roleIds: string[], target = plan.value): Slot[] {
+    if (!target)
+      throw new Error("ui.schedule.planUnavailable");
+    try {
+      return addDutiesOperation(target, scope, parentIds, roleIds, new Date());
+    }
+    catch (err) {
+      throw dutyError(err);
+    }
+  }
+
   // --- Domain Methods: Matches & Helpers ---
 
   function assignHelperTeam(matchId: string, teamId: string) {
@@ -658,6 +725,22 @@ export const usePlanStore = defineStore("plan", () => {
       return;
 
     setMatchHelperTeam(plan.value, matchId, teamId, new Date());
+  }
+
+  /** Assign, reassign, or clear any duty through the shared assignment rules (capability checked). */
+  function assignDuty(ref: DutyRef, memberId: string | null, customHelperName?: string | null) {
+    if (!plan.value)
+      return;
+
+    setDutyAssignment(plan.value, ref, { memberId, customHelperName }, new Date());
+  }
+
+  /** Return an assigned or completed duty to OPEN, clearing its assignee, guest name, and check-in. */
+  function unassignDuty(ref: DutyRef) {
+    if (!plan.value)
+      return;
+
+    unassignDutyOperation(plan.value, ref, new Date());
   }
 
   function assignMemberToSlot(
@@ -669,12 +752,7 @@ export const usePlanStore = defineStore("plan", () => {
     if (!plan.value || !plan.value.matches[matchId])
       return;
 
-    setDutyAssignment(
-      plan.value,
-      { scope: "match", parentId: matchId, dutyId: slotId },
-      { memberId, customHelperName },
-      new Date(),
-    );
+    assignDuty({ scope: "match", parentId: matchId, dutyId: slotId }, memberId, customHelperName);
   }
 
   function claimSlot(matchId: string, slotId: string, memberId = selectedMemberId.value) {
@@ -783,6 +861,12 @@ export const usePlanStore = defineStore("plan", () => {
     updateMember,
     deleteMember,
     assignHelperTeam,
+    addDuty,
+    updateDuty,
+    deleteDuty,
+    addDuties,
+    assignDuty,
+    unassignDuty,
     assignMemberToSlot,
     claimSlot,
     clearMatchSlots,

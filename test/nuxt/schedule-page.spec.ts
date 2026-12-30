@@ -4,6 +4,27 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
 import { usePlanStore } from "../../app/stores/plan";
+import { parseSeasonPlan } from "../../app/utils/plan-types";
+import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
+
+/** Two home matches on one gameday: one without helper team or duties, one with an open duty. */
+function seedSchedule() {
+  const store = usePlanStore();
+  store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
+  store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
+  store.plan!.config.roles = [
+    { id: "opening", name: "Hall opening", scope: "gameday" },
+    { id: "catering", name: "Catering", scope: "gameday" },
+    { id: "timekeeper", name: "Timekeeper", scope: "match" },
+  ];
+  const team = store.addTeam("Home")!;
+  const helperTeam = store.addTeam("Helpers")!;
+  const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+  store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Guests" });
+  store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T15:00", homeTeamId: team.id, awayTeamName: "Visitors", helperTeamId: helperTeam.id, roleIds: ["timekeeper"] });
+  vi.spyOn(store, "savePlan").mockResolvedValue(true);
+  return { store, gameday };
+}
 
 describe("schedule page", () => {
   let pinia: ReturnType<typeof createPinia>;
@@ -11,6 +32,73 @@ describe("schedule page", () => {
   beforeEach(() => {
     pinia = createPinia();
     setActivePinia(pinia);
+    useToast().clear();
+  });
+
+  it("names the helper team and flags matches without duties or with open duties", async () => {
+    const { store, gameday } = seedSchedule();
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("This fixture has no helper duties.");
+    expect(page.text()).toContain("No helper team");
+    expect(page.text()).toContain("Helpers");
+    expect(page.text()).toContain("Timekeeper");
+    expect(page.text()).toContain("Needed");
+    expect(store.gamedays[gameday.id]?.slots).toEqual([]);
+  });
+
+  it("shows a completed match duty as Completed on the gameday card", async () => {
+    const { store } = seedSchedule();
+    const match = Object.values(store.matches)[1]!;
+    const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
+    Object.assign(match.slots[0]!, { assignmentStatus: "COMPLETED", assignedMemberId: member.id });
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("Anna Schmidt");
+    expect(page.text()).toContain("Completed");
+    expect(page.text()).not.toContain("Assigned");
+  });
+
+  it("shows a legacy club-wide helper team as no helper team", async () => {
+    const store = usePlanStore();
+    const raw = structuredClone(legacyPlan);
+    raw.matches["match-1"].helperTeamId = "club-wide";
+    store.plan = parseSeasonPlan(raw);
+    const page = await mountSuspended(SchedulePage, {
+      route: `/plans/${raw.id}`,
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("No helper team");
+    expect(page.text()).not.toContain("club-wide");
+  });
+
+  it("shows gameday duties read-only on the gameday card", async () => {
+    const { store, gameday } = seedSchedule();
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "opening");
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "catering");
+    const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
+    Object.assign(store.gamedays[gameday.id]!.slots[1]!, { assignmentStatus: "ASSIGNED", assignedMemberId: member.id });
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("Gameday duties");
+    expect(page.text()).toContain("Hall opening");
+    expect(page.text()).toContain("Catering");
+    expect(page.text()).toContain("Anna Schmidt");
+    expect(page.text()).toContain("Open");
+    // Gameday duty management lives on the assignments page, not the schedule.
+    expect(page.findAll("button").some(button => button.text() === "Add gameday duty")).toBe(false);
+    expect(page.find("button[aria-label^='Edit ']").exists()).toBe(false);
+    expect(page.find("button[aria-label^='Remove ']").exists()).toBe(false);
   });
 
   it("offers to create the first gameday and hides empty schedule stats", async () => {

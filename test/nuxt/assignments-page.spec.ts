@@ -1,0 +1,569 @@
+import { mountSuspended } from "@nuxt/test-utils/runtime";
+import { DOMWrapper, flushPromises } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import AssignmentsPage from "../../app/pages/plans/[planId]/assignments.vue";
+import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
+import { usePlanStore } from "../../app/stores/plan";
+import { parseSeasonPlan } from "../../app/utils/plan-types";
+import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
+
+/** What `wrapper.get()` returns; the lookup helpers below work on it. */
+type Wrapper = Omit<DOMWrapper<Element>, "exists">;
+
+const matchRoles = [
+  { id: "timekeeper", name: "Zeitnehmer", scope: "match" },
+  { id: "secretary", name: "Sekretär", scope: "match" },
+  { id: "steward", name: "Ordner", scope: "match" },
+  { id: "wiper", name: "Wischer", scope: "match" },
+] as const;
+
+/** A club with 5 Männer, 6 Männer II and 1 Frauen home matches, none of which has duties yet. */
+function seedPlan() {
+  const store = usePlanStore();
+  store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
+  store.plan!.config.roles = [
+    ...matchRoles,
+    { id: "hall", name: "Hall opening", scope: "gameday" },
+    { id: "catering", name: "Catering", scope: "gameday" },
+  ];
+  store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
+  const maenner = store.addTeam("Männer")!;
+  const maenner2 = store.addTeam("Männer II")!;
+  const frauen = store.addTeam("Frauen")!;
+  const fixtures = [
+    ...Array.from({ length: 5 }, (_, index) => [maenner.id, `Männer home ${index + 1}`] as const),
+    ...Array.from({ length: 6 }, (_, index) => [maenner2.id, `Männer II home ${index + 1}`] as const),
+    [frauen.id, "Frauen home"] as const,
+  ];
+  store.plan!.matches = Object.fromEntries(fixtures.map(([homeTeamId, awayTeamName], index) => [
+    `m${index + 1}`,
+    { id: `m${index + 1}`, time: new Date("2026-10-25T17:00:00.000Z"), homeTeamId, awayTeamName, slots: [], updatedAt: new Date(0) },
+  ]));
+  const save = vi.spyOn(store, "savePlan").mockResolvedValue(true);
+  return { store, save };
+}
+
+function button(scope: Wrapper, text: string) {
+  const match = scope.findAll("button").find(candidate => candidate.text() === text);
+  expect(match, `button "${text}"`).toBeDefined();
+  return match!;
+}
+
+function checkbox(scope: Wrapper, label: string) {
+  const match = scope.findAll("label").find(candidate => candidate.text() === label);
+  expect(match, `checkbox "${label}"`).toBeDefined();
+  return match!.get("input[type='checkbox']");
+}
+
+/** happy-dom does not submit a form when its submit button is clicked. */
+function submit(formOwner: Wrapper) {
+  return formOwner.get("form").trigger("submit");
+}
+
+function openDialog(title: string): Wrapper {
+  const dialog = [...document.querySelectorAll("[role='dialog']")].find(element => element.textContent?.includes(title));
+  expect(dialog, `dialog "${title}"`).toBeDefined();
+  return new DOMWrapper(dialog!);
+}
+
+function dutyRoleIds(store: ReturnType<typeof usePlanStore>, matchId: string) {
+  return store.plan!.matches[matchId]!.slots.map(slot => slot.roleId);
+}
+
+describe("assignments page duty management", () => {
+  let pinia: ReturnType<typeof createPinia>;
+
+  beforeEach(() => {
+    pinia = createPinia();
+    setActivePinia(pinia);
+    useToast().clear();
+  });
+
+  afterEach(async () => {
+    await (useNuxtApp().$i18n as unknown as { setLocale: (locale: string) => Promise<void> }).setLocale("en");
+  });
+
+  it("adds a duty to a match without duties, changes its role, and removes it", async () => {
+    const { store, save } = seedPlan();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+    expect(card.text()).toContain("This fixture has no helper duties.");
+
+    await button(card, "Add duty").trigger("click");
+    await flushPromises();
+    const addDialog = openDialog("Add duty");
+    expect(addDialog.get("select").findAll("option").map(option => option.text())).toEqual([
+      "Choose a duty",
+      "Zeitnehmer",
+      "Sekretär",
+      "Ordner",
+      "Wischer",
+    ]);
+    await addDialog.get("select").setValue("timekeeper");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(dutyRoleIds(store, "m1")).toEqual(["timekeeper"]);
+    expect(card.text()).toContain("Zeitnehmer");
+    expect(card.text()).toContain("Open");
+    expect(card.text()).toContain("Assign volunteer");
+
+    await card.get("button[aria-label^='Edit ']").trigger("click");
+    await flushPromises();
+    const editDialog = openDialog("Edit duty");
+    expect(editDialog.get("select").element).toHaveProperty("value", "timekeeper");
+    expect(button(editDialog, "Save Changes").attributes("disabled")).toBeUndefined();
+    await editDialog.get("select").setValue("secretary");
+    await submit(editDialog);
+    await flushPromises();
+    expect(dutyRoleIds(store, "m1")).toEqual(["secretary"]);
+
+    await card.get("button[aria-label^='Remove ']").trigger("click");
+    await flushPromises();
+    expect(dutyRoleIds(store, "m1")).toEqual([]);
+    expect(card.text()).toContain("This fixture has no helper duties.");
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps an assigned duty locked until it is unassigned", async () => {
+    const { store, save } = seedPlan();
+    const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    store.addDuty({ scope: "match", parentId: "m1" }, "wiper");
+    Object.assign(store.plan!.matches.m1!.slots[0]!, { assignmentStatus: "ASSIGNED", assignedMemberId: member.id });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+
+    expect(page.text()).toContain("Only open duties can be changed or removed. Unassign an assigned duty first.");
+    expect(card.text()).toContain("Anna Schmidt");
+    expect(card.text()).toContain("Assigned");
+    expect(card.get("button[aria-label^='Edit ']").attributes("disabled")).toBeDefined();
+    expect(card.get("button[aria-label^='Remove ']").attributes("disabled")).toBeDefined();
+    expect(card.findAll("button[aria-label^='Edit ']:not([disabled])")).toHaveLength(1);
+    expect(card.findAll("button[aria-label^='Remove ']:not([disabled])")).toHaveLength(1);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("keeps every duty tile opening the assignment dialog by keyboard and by click", async () => {
+    const store = usePlanStore();
+    store.loadExamplePlan();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: `/plans/${store.plan!.id}/assignments`,
+      global: { plugins: [pinia] },
+    });
+    const assignmentDialog = () => [...document.querySelectorAll("[role='dialog']")].find(element => element.textContent?.includes("Assign Helper to Slot"));
+
+    // The first "Wischer 1" button must be the duty tile itself, not its edit or remove controls.
+    const tiles = page.findAll("[role='button']").filter(element => element.text().includes("Wischer 1"));
+    expect(tiles[0]!.attributes("aria-haspopup")).toBe("dialog");
+    expect(tiles[0]!.text()).not.toContain("Edit duty");
+
+    await tiles[0]!.trigger("keydown.enter");
+    await flushPromises();
+    expect(assignmentDialog()).toBeDefined();
+    new DOMWrapper(assignmentDialog()!).findAll("button").find(button => button.text() === "Cancel")!.trigger("click");
+    await flushPromises();
+    expect(assignmentDialog()).toBeUndefined();
+
+    await tiles[0]!.get("span").trigger("click");
+    await flushPromises();
+    expect(assignmentDialog()).toBeDefined();
+    new DOMWrapper(assignmentDialog()!).findAll("button").find(button => button.text() === "Cancel")!.trigger("click");
+    await flushPromises();
+    expect(assignmentDialog()).toBeUndefined();
+  });
+
+  it("bulk-adds four duties to every match of the selected teams and repeats without duplicating", async () => {
+    const { store, save } = seedPlan();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    await page.get("details summary").trigger("click");
+    const bulk = page.get("details");
+
+    for (const name of ["Zeitnehmer", "Sekretär", "Ordner", "Wischer"])
+      await checkbox(bulk, name).setValue(true);
+    // Teams select their home fixtures; helper-team assignments do not change which matches a team owns.
+    await checkbox(bulk, "Männer — 5 home matches").setValue(true);
+    await checkbox(bulk, "Männer II — 6 home matches").setValue(true);
+    expect(bulk.text()).toContain("Duties a match already has are skipped.");
+    await submit(bulk);
+    await flushPromises();
+
+    const expected = ["timekeeper", "secretary", "steward", "wiper"];
+    for (let index = 1; index <= 11; index++)
+      expect(dutyRoleIds(store, `m${index}`)).toEqual(expected);
+    expect(dutyRoleIds(store, "m12")).toEqual([]);
+    expect(page.get("[data-match-id='m11']").text()).toContain("Zeitnehmer");
+    expect(save).toHaveBeenCalledOnce();
+
+    await submit(bulk);
+    await flushPromises();
+    for (let index = 1; index <= 11; index++)
+      expect(dutyRoleIds(store, `m${index}`)).toEqual(expected);
+    expect(useToast().toasts.value.map(toast => toast.title)).toEqual([
+      "Added 44 duties.",
+      "No new duties were added. The selected matches already have these duties.",
+    ]);
+  });
+
+  it("retries saving a new duty without duplicating it when the first save fails", async () => {
+    const { store, save } = seedPlan();
+    save.mockImplementationOnce(async () => {
+      store.error = "ui.savePlanFailed";
+      return false;
+    });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+    await button(card, "Add duty").trigger("click");
+    await flushPromises();
+    const addDialog = openDialog("Add duty");
+    await addDialog.get("select").setValue("timekeeper");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(addDialog.text()).toContain("Failed to save plan");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(dutyRoleIds(store, "m1")).toEqual(["timekeeper"]);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries saving bulk-added duties when the first save fails", async () => {
+    const { store, save } = seedPlan();
+    save.mockImplementationOnce(async () => {
+      store.error = "ui.savePlanFailed";
+      return false;
+    });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    await page.get("details summary").trigger("click");
+    const bulk = page.get("details");
+    await checkbox(bulk, "Zeitnehmer").setValue(true);
+    await checkbox(bulk, "Männer — 5 home matches").setValue(true);
+    await submit(bulk);
+    await flushPromises();
+    expect(useToast().toasts.value.map(toast => toast.title)).toEqual(["Save failed"]);
+
+    await submit(bulk);
+    await flushPromises();
+
+    for (let index = 1; index <= 5; index++)
+      expect(dutyRoleIds(store, `m${index}`)).toEqual(["timekeeper"]);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(useToast().toasts.value.at(-1)?.title).toBe("No new duties were added. The selected matches already have these duties.");
+  });
+
+  it("presents a cancelled duty as cancelled instead of open", async () => {
+    const { store } = seedPlan();
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    store.plan!.matches.m1!.slots[0]!.assignmentStatus = "CANCELLED";
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+
+    expect(card.text()).toContain("Cancelled");
+    expect(card.text()).not.toContain("Assign volunteer");
+    expect(card.get("button[aria-label^='Edit ']").attributes("disabled")).toBeDefined();
+    expect(card.get("button[aria-label^='Remove ']").attributes("disabled")).toBeDefined();
+  });
+
+  it("selects No Helper Team for a legacy club-wide helper team", async () => {
+    const store = usePlanStore();
+    const raw = structuredClone(legacyPlan);
+    raw.matches["match-1"].helperTeamId = "club-wide";
+    store.plan = parseSeasonPlan(raw);
+    const page = await mountSuspended(AssignmentsPage, {
+      route: `/plans/${raw.id}/assignments`,
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='match-1']");
+    const selector = card.get("select");
+
+    expect(selector.element.selectedIndex).toBe(0);
+    expect(selector.element.selectedOptions[0]?.textContent).toContain("No Helper Team");
+    expect(card.text()).not.toContain("club-wide");
+
+    await selector.setValue("team-1");
+    expect(store.plan!.matches["match-1"]?.helperTeamId).toBe("team-1");
+    await selector.setValue("");
+    expect(store.plan!.matches["match-1"]?.helperTeamId).toBeUndefined();
+  });
+
+  it("adds, re-roles, and removes a gameday duty from the assignments page", async () => {
+    const { store, save } = seedPlan();
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const section = page.get(`[data-gameday-id='${gameday.id}']`);
+    expect(section.text()).toContain("No gameday duties yet.");
+
+    await button(section, "Add gameday duty").trigger("click");
+    await flushPromises();
+    const addDialog = openDialog("Add gameday duty");
+    // Only gameday roles are offered here; match roles stay on matches.
+    expect(addDialog.get("select").findAll("option").map(option => option.text())).toEqual([
+      "Choose a duty",
+      "Hall opening",
+      "Catering",
+    ]);
+    await addDialog.get("select").setValue("hall");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(store.gamedays[gameday.id]?.slots.map(slot => slot.roleId)).toEqual(["hall"]);
+    expect(section.text()).toContain("Hall opening");
+    expect(section.text()).toContain("Open");
+
+    await section.get("button[aria-label^='Edit ']").trigger("click");
+    await flushPromises();
+    const editDialog = openDialog("Edit duty");
+    expect(editDialog.get("select").element).toHaveProperty("value", "hall");
+    await editDialog.get("select").setValue("catering");
+    await submit(editDialog);
+    await flushPromises();
+    expect(store.gamedays[gameday.id]?.slots.map(slot => slot.roleId)).toEqual(["catering"]);
+
+    await section.get("button[aria-label^='Remove ']").trigger("click");
+    await flushPromises();
+    expect(store.gamedays[gameday.id]?.slots).toEqual([]);
+    expect(section.text()).toContain("No gameday duties yet.");
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it("assigns, reassigns, and clears a gameday duty and unlocks its management controls", async () => {
+    const { store, save } = seedPlan();
+    store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+    store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall_key");
+    store.addMember({ name: "Anna Schmidt", skillIds: ["esb"] });
+    store.addMember({ name: "Bernd Ohne", skillIds: [] });
+    store.addMember({ name: "Clara Lizenz", skillIds: ["esb"] });
+    const slot = () => store.gamedays[gameday.id]!.slots[0]!;
+
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const section = page.get(`[data-gameday-id='${gameday.id}']`);
+    expect(section.text()).toContain("Hall key");
+    expect(section.text()).toContain("Open");
+    expect(section.text()).toContain("Assign volunteer");
+    expect(section.get("button[aria-label^='Edit ']").attributes("disabled")).toBeUndefined();
+    expect(section.get("button[aria-label^='Remove ']").attributes("disabled")).toBeUndefined();
+
+    await section.get("[role='button']").trigger("click");
+    await flushPromises();
+    let dialog = openDialog("Assign Helper to Slot");
+    expect(dialog.text()).toContain("Gameday duty");
+
+    // Required capabilities still reject an ineligible member before anything is saved.
+    await dialog.findAll("[role='button']").find(row => row.text().includes("Bernd Ohne"))!.trigger("click");
+    await button(dialog, "Confirm Assignment").trigger("click");
+    await flushPromises();
+    expect(useToast().toasts.value.at(-1)?.title).toBe("Save failed");
+    expect(slot()).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null });
+    expect(save).not.toHaveBeenCalled();
+
+    await dialog.findAll("[role='button']").find(row => row.text().includes("Anna Schmidt"))!.trigger("click");
+    await button(dialog, "Confirm Assignment").trigger("click");
+    await flushPromises();
+    expect(slot()).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: expect.any(String) });
+    const anna = slot().assignedMemberId!;
+    expect(store.members[anna]?.name).toBe("Anna Schmidt");
+    expect(section.text()).toContain("Anna Schmidt");
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // While assigned, the duty's edit and remove controls stay locked.
+    expect(section.get("button[aria-label^='Edit ']").attributes("disabled")).toBeDefined();
+    expect(section.get("button[aria-label^='Remove ']").attributes("disabled")).toBeDefined();
+
+    await section.get("[role='button']").trigger("click");
+    await flushPromises();
+    dialog = openDialog("Assign Helper to Slot");
+    expect(dialog.text()).toContain("Anna Schmidt");
+    await dialog.findAll("[role='button']").find(row => row.text().includes("Clara Lizenz"))!.trigger("click");
+    await button(dialog, "Confirm Assignment").trigger("click");
+    await flushPromises();
+    expect(slot()).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: expect.any(String) });
+    expect(store.members[slot().assignedMemberId!]?.name).toBe("Clara Lizenz");
+    expect(save).toHaveBeenCalledTimes(2);
+
+    await section.get("[role='button']").trigger("click");
+    await flushPromises();
+    dialog = openDialog("Assign Helper to Slot");
+    slot().checkedIn = true;
+    await button(dialog, "Clear Slot").trigger("click");
+    await flushPromises();
+    expect(slot()).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null, customHelperName: null, checkedIn: false });
+    expect(section.text()).toContain("Open");
+    expect(save).toHaveBeenCalledTimes(3);
+
+    // Clearing restores OPEN, so management controls are usable again.
+    expect(section.get("button[aria-label^='Edit ']").attributes("disabled")).toBeUndefined();
+    expect(section.get("button[aria-label^='Remove ']").attributes("disabled")).toBeUndefined();
+
+    // The schedule only displays gameday duties and reflects the cleared state.
+    const schedule = await mountSuspended(SchedulePage, { route: "/plans/test-plan", global: { plugins: [pinia] } });
+    expect(schedule.text()).toContain("Hall key");
+    expect(schedule.text()).toContain("Open");
+    expect(schedule.text()).not.toContain("Clara Lizenz");
+    schedule.unmount();
+  });
+
+  it("applies a changed role when retrying a failed save without duplicating the duty", async () => {
+    const { store, save } = seedPlan();
+    save.mockImplementationOnce(async () => {
+      store.error = "ui.savePlanFailed";
+      return false;
+    });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const card = page.get("[data-match-id='m1']");
+    await button(card, "Add duty").trigger("click");
+    await flushPromises();
+    const addDialog = openDialog("Add duty");
+    await addDialog.get("select").setValue("timekeeper");
+    await submit(addDialog);
+    await flushPromises();
+    expect(addDialog.text()).toContain("Failed to save plan");
+    expect(dutyRoleIds(store, "m1")).toEqual(["timekeeper"]);
+
+    await addDialog.get("select").setValue("secretary");
+    await submit(addDialog);
+    await flushPromises();
+
+    expect(dutyRoleIds(store, "m1")).toEqual(["secretary"]);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("labels a completed gameday duty as completed", async () => {
+    const { store } = seedPlan();
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall");
+    const member = store.addMember({ name: "Anna Schmidt", skillIds: [] })!;
+    Object.assign(store.gamedays[gameday.id]!.slots[0]!, { assignmentStatus: "COMPLETED", assignedMemberId: member.id });
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const section = page.get(`[data-gameday-id='${gameday.id}']`);
+
+    expect(section.text()).toContain("Anna Schmidt");
+    expect(section.text()).toContain("Completed");
+    expect(section.text()).not.toContain("Assigned");
+  });
+
+  it("localizes the required-skill hint in German", async () => {
+    const { store } = seedPlan();
+    store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+    store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall_key");
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const i18n = useNuxtApp().$i18n as unknown as { setLocale: (locale: string) => Promise<void> };
+    await i18n.setLocale("de");
+    await flushPromises();
+
+    const section = page.get(`[data-gameday-id='${gameday.id}']`);
+    expect(section.text()).toContain("Erfordert esb");
+    expect(section.text()).not.toContain("Requires esb");
+    await section.get("[role='button']").trigger("click");
+    await flushPromises();
+    const dialog = openDialog("Helfer für Aufgabe zuweisen");
+    expect(dialog.text()).toContain("Erfordert esb-Lizenz");
+    expect(dialog.text()).not.toContain("Requires");
+    await button(dialog, "Abbrechen").trigger("click");
+    await flushPromises();
+    await i18n.setLocale("en");
+    await flushPromises();
+  });
+
+  it("names the role and context in each duty's edit and remove controls", async () => {
+    const { store } = seedPlan();
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    store.addDuty({ scope: "match", parentId: "m1" }, "secretary");
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall");
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+
+    const cardLabels = page.get("[data-match-id='m1']").findAll("button[aria-label]").map(button => button.attributes("aria-label"));
+    expect(cardLabels).toContain("Edit Zeitnehmer duty for Männer vs Männer home 1");
+    expect(cardLabels).toContain("Remove Sekretär duty for Männer vs Männer home 1");
+
+    const gamedayLabels = page.get(`[data-gameday-id='${gameday.id}']`).findAll("button[aria-label]").map(button => button.attributes("aria-label"));
+    expect(gamedayLabels).toContain("Edit Hall opening duty for gameday 2026-10-25");
+    expect(gamedayLabels).toContain("Remove Hall opening duty for gameday 2026-10-25");
+  });
+
+  it("makes duplicate same-role duty controls uniquely distinguishable", async () => {
+    const { store } = seedPlan();
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    store.addDuty({ scope: "match", parentId: "m1" }, "timekeeper");
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall");
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall");
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+
+    const cardLabels = page.get("[data-match-id='m1']").findAll("button[aria-label]").map(button => button.attributes("aria-label"));
+    expect(cardLabels).toContain("Edit Zeitnehmer duty 1 of 2 for Männer vs Männer home 1");
+    expect(cardLabels).toContain("Edit Zeitnehmer duty 2 of 2 for Männer vs Männer home 1");
+    expect(cardLabels).toContain("Remove Zeitnehmer duty 1 of 2 for Männer vs Männer home 1");
+    expect(cardLabels).toContain("Remove Zeitnehmer duty 2 of 2 for Männer vs Männer home 1");
+
+    const gamedayLabels = page.get(`[data-gameday-id='${gameday.id}']`).findAll("button[aria-label]").map(button => button.attributes("aria-label"));
+    expect(gamedayLabels).toContain("Edit Hall opening duty 1 of 2 for gameday 2026-10-25");
+    expect(gamedayLabels).toContain("Edit Hall opening duty 2 of 2 for gameday 2026-10-25");
+    expect(new Set([...cardLabels, ...gamedayLabels]).size).toBe(cardLabels.length + gamedayLabels.length);
+  });
+
+  it("bulk-adds duties only to the matches listed by the current filters", async () => {
+    const { store } = seedPlan();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    await page.get("input[placeholder='Search team or match...']").setValue("Männer II");
+    await page.get("details summary").trigger("click");
+    const bulk = page.get("details");
+
+    expect(bulk.text()).toContain("Listed matches (6)");
+    await checkbox(bulk, "Zeitnehmer").setValue(true);
+    await checkbox(bulk, "Listed matches (6)").setValue(true);
+    await submit(bulk);
+    await flushPromises();
+
+    for (let index = 1; index <= 12; index++)
+      expect(dutyRoleIds(store, `m${index}`)).toEqual(index >= 6 && index <= 11 ? ["timekeeper"] : []);
+  });
+});
