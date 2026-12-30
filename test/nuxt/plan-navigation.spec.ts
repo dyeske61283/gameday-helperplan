@@ -41,7 +41,7 @@ describe("persistent plan navigation", () => {
   let pinia: ReturnType<typeof createPinia>;
 
   beforeEach(() => {
-    localStorage.clear();
+    window.localStorage.clear();
     pinia = createPinia();
     setActivePinia(pinia);
     useToast().clear();
@@ -98,7 +98,7 @@ describe("persistent plan navigation", () => {
     await flushPromises();
 
     expect(store.selectedMemberId).toBe(anna.id);
-    expect(JSON.parse(localStorage.getItem("gameday-selected-member") ?? "{}")).toMatchObject({
+    expect(JSON.parse(window.localStorage.getItem("gameday-selected-member") ?? "{}")).toMatchObject({
       "plan-a": anna.id,
     });
 

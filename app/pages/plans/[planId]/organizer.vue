@@ -13,7 +13,7 @@ const { t } = useI18n();
 usePlanInit();
 
 const planId = computed(() => String(route.params.planId));
-const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key, `/plans/${planId.value}/organizer`) : "");
+const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
 const shareState = ref<"idle" | "copied" | "failed">("idle");
 const creatingGameday = ref(false);
 const gamedayDate = ref("");

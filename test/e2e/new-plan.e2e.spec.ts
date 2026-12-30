@@ -19,6 +19,8 @@ describe("new plan setup", async () => {
     await page.getByLabel("Members").fill("Test Volunteer");
     await page.getByRole("button", { name: "Create plan" }).click();
     await page.getByRole("heading", { name: "Browser Club" }).waitFor();
+    await page.getByRole("link", { name: "Organizer control panel" }).click();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
     const shareUrl = await page.getByLabel("Share link").inputValue();
     expect(new URL(shareUrl).pathname).toMatch(/^\/plans\/[^/]+$/);
     expect(new URL(shareUrl).hash).toMatch(/^#key=[\w-]+$/);
@@ -27,7 +29,10 @@ describe("new plan setup", async () => {
     await freshPage.context().addCookies([{ name: "i18n_redirected", value: "en", url: url("/") }]);
     await freshPage.goto(shareUrl, { waitUntil: "domcontentloaded" });
     await freshPage.getByRole("heading", { name: "Browser Club" }).waitFor();
+    await freshPage.getByText("Season fixtures, helper schedules, and real-time duty tracking.").waitFor();
     await freshPage.close();
+    await page.getByRole("link", { name: "Club fixtures" }).click();
+    await page.getByRole("heading", { name: "Browser Club" }).waitFor();
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Browser Club" }).waitFor();
     await page.close();
