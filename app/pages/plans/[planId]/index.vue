@@ -30,9 +30,6 @@ const matchError = ref("");
 
 usePlanInit();
 
-// Gameday duties are edited through one shared role picker; its options follow the duty's scope.
-const dutySlots = useDutySlots();
-
 const planId = computed(() => String(route.params.planId));
 const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
 const shareState = ref<"idle" | "copied" | "failed">("idle");
@@ -445,9 +442,6 @@ async function saveMatch() {
           :members="planStore.members"
           :plan-id="planId"
           :plan-key="planStore.key"
-          @add-duty="dutySlots.openAdd('gameday', gameday.id)"
-          @edit-duty="dutySlots.openEdit($event)"
-          @delete-duty="dutySlots.remove($event)"
           @create-match="openMatchForm(gameday.id)"
         />
         <form v-if="creatingMatchFor === gameday.id" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveMatch">
@@ -567,17 +561,5 @@ async function saveMatch() {
         {{ $t("ui.common.clearFilters") }}
       </UButton>
     </div>
-
-    <DutyRoleModal
-      :open="dutySlots.draft.value !== null"
-      :title="dutySlots.title.value"
-      :scope="dutySlots.draft.value?.scope ?? 'gameday'"
-      :roles="dutySlots.draftRoles.value"
-      :role-id="dutySlots.roleId.value"
-      :error="dutySlots.error.value"
-      @update:open="open => !open && dutySlots.close()"
-      @update:role-id="dutySlots.roleId.value = $event"
-      @submit="dutySlots.saveDraft"
-    />
   </UContainer>
 </template>

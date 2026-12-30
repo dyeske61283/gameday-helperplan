@@ -184,6 +184,29 @@ function migratePreV2ToV2(input: PlanRecord): PlanRecord {
   return plan;
 }
 
+const LEGACY_CLUB_WIDE_HELPER_TEAM_ID = "club-wide";
+
+/**
+ * The legacy "club-wide" helper-team sentinel meant "no responsible team".
+ * Drop it so parsed plans only reference real teams, whichever schema version
+ * they were saved with, without mutating the input.
+ */
+function normalizeLegacyHelperTeams(plan: unknown): unknown {
+  const record = plan as PlanRecord;
+  const matches = record.matches;
+  if (!matches || typeof matches !== "object" || Array.isArray(matches))
+    return plan;
+  const legacyMatchIds = Object.entries(matches as Record<string, unknown>)
+    .filter(([, match]) => !!match && typeof match === "object" && (match as PlanRecord).helperTeamId === LEGACY_CLUB_WIDE_HELPER_TEAM_ID)
+    .map(([id]) => id);
+  if (!legacyMatchIds.length)
+    return plan;
+  const normalized = structuredClone(record);
+  for (const id of legacyMatchIds)
+    delete ((normalized.matches as Record<string, PlanRecord>)[id]!).helperTeamId;
+  return normalized;
+}
+
 /** Migrate and validate decrypted plan JSON before it enters active state. */
 export function parseSeasonPlan(input: unknown): SeasonPlan {
   const { schemaVersion } = PlanVersionSchema.parse(input);
@@ -194,7 +217,7 @@ export function parseSeasonPlan(input: unknown): SeasonPlan {
   else if (schemaVersion !== CURRENT_SCHEMA_VERSION)
     throw new Error(`Unsupported plan schema version: ${schemaVersion}`);
 
-  return SeasonPlanSchema.parse(candidate);
+  return SeasonPlanSchema.parse(normalizeLegacyHelperTeams(candidate));
 }
 
 export const NewPlanMetadataSchema = z.object({

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { DutyRef } from "../utils/helper-assignment";
 import type { Gameday, Location, Match, Member, Role, Slot, Team } from "../utils/plan-types";
 import { isDutyOccupied } from "../utils/plan-entities";
 import { createPlanLink } from "../utils/plan-links";
@@ -15,12 +14,7 @@ const props = defineProps<{
   planId: string;
   planKey?: string | null;
 }>();
-const emit = defineEmits<{
-  createMatch: [];
-  addDuty: [];
-  editDuty: [duty: DutyRef];
-  deleteDuty: [duty: DutyRef];
-}>();
+const emit = defineEmits<{ createMatch: [] }>();
 const { t } = useI18n();
 
 const gamedayMatches = computed<Match[]>(() => {
@@ -70,6 +64,22 @@ function getMemberName(slot: Slot) {
 
 function isAssigned(slot: Slot) {
   return !!slot.assignedMemberId || !!slot.customHelperName;
+}
+
+function slotStatusLabel(slot: Slot) {
+  if (slot.assignmentStatus === "COMPLETED")
+    return t("ui.completed");
+  if (slot.assignmentStatus === "CANCELLED")
+    return t("ui.cancelled");
+  if (isAssigned(slot) || isDutyOccupied(slot))
+    return t("ui.common.assigned");
+  return t("dashboard.needed");
+}
+
+function slotStatusColor(slot: Slot): "neutral" | "success" | "warning" {
+  if (slot.assignmentStatus === "CANCELLED")
+    return "neutral";
+  return isDutyOccupied(slot) ? "success" : "warning";
 }
 
 function helperTeamName(match: Match) {
@@ -122,16 +132,13 @@ function matchLink(matchId: string) {
         <UBadge variant="soft" color="primary" size="md">
           {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
         </UBadge>
-        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('addDuty')">
-          {{ t("ui.duties.addGamedayDuty") }}
-        </UButton>
         <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
           {{ t("ui.schedule.createMatch") }}
         </UButton>
       </div>
     </div>
 
-    <!-- Gameday-wide duties -->
+    <!-- Gameday-wide duties: read-only display; management lives on the assignments page -->
     <section v-if="gameday.slots.length" :aria-label="$t('ui.duties.gamedayDuties')" class="space-y-2 border-b border-neutral-200 p-5 dark:border-neutral-800">
       <h3 class="text-xs font-bold uppercase tracking-wider text-on-surface-muted">
         {{ t("ui.duties.gamedayDuties") }}
@@ -151,13 +158,6 @@ function matchLink(matchId: string) {
               {{ isDutyOccupied(slot) ? getMemberName(slot) : t("ui.open") }}
             </span>
           </div>
-          <DutySlotActions
-            :duty="slot"
-            scope="gameday"
-            :parent-id="gameday.id"
-            @edit="emit('editDuty', $event)"
-            @remove="emit('deleteDuty', $event)"
-          />
         </li>
       </ul>
     </section>
@@ -227,11 +227,8 @@ function matchLink(matchId: string) {
 
             <!-- Assignment status -->
             <div class="shrink-0">
-              <UBadge v-if="!isAssigned(slot)" size="md" color="warning" variant="subtle">
-                {{ t("dashboard.needed") }}
-              </UBadge>
-              <UBadge v-if="isAssigned(slot)" size="md" color="success" variant="subtle">
-                {{ $t("ui.common.assigned") }}
+              <UBadge size="md" :color="slotStatusColor(slot)" variant="subtle">
+                {{ slotStatusLabel(slot) }}
               </UBadge>
             </div>
           </div>

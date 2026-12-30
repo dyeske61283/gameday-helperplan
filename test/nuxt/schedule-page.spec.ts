@@ -1,18 +1,11 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { DOMWrapper, flushPromises } from "@vue/test-utils";
+import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
 import { usePlanStore } from "../../app/stores/plan";
-
-/** What `wrapper.get()` returns; the lookup helpers below work on it. */
-type Wrapper = Omit<DOMWrapper<Element>, "exists">;
-
-function openDialog(title: string): Wrapper {
-  const dialog = [...document.querySelectorAll("[role='dialog']")].find(element => element.textContent?.includes(title));
-  expect(dialog, `dialog "${title}"`).toBeDefined();
-  return new DOMWrapper(dialog!);
-}
+import { parseSeasonPlan } from "../../app/utils/plan-types";
+import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
 
 /** Two home matches on one gameday: one without helper team or duties, one with an open duty. */
 function seedSchedule() {
@@ -57,54 +50,55 @@ describe("schedule page", () => {
     expect(store.gamedays[gameday.id]?.slots).toEqual([]);
   });
 
-  it("adds, re-roles, and removes a gameday duty from the gameday card", async () => {
-    const { store, gameday } = seedSchedule();
-    const page = await mountSuspended(SchedulePage, {
-      route: "/plans/test-plan",
-      global: { plugins: [pinia] },
-    });
-    await page.findAll("button").find(button => button.text() === "Add gameday duty")!.trigger("click");
-    await flushPromises();
-    const addDialog = openDialog("Add gameday duty");
-    // Only gameday roles are offered here; match roles stay on matches.
-    expect(addDialog.get("select").findAll("option").map(option => option.text())).toEqual(["Choose a duty", "Hall opening", "Catering"]);
-    await addDialog.get("select").setValue("opening");
-    await addDialog.get("form").trigger("submit");
-    await flushPromises();
-
-    expect(store.gamedays[gameday.id]?.slots.map(slot => slot.roleId)).toEqual(["opening"]);
-    expect(page.text()).toContain("Hall opening");
-    expect(page.text()).toContain("Open");
-
-    await page.get("button[aria-label='Edit duty']").trigger("click");
-    await flushPromises();
-    const editDialog = openDialog("Edit duty");
-    expect(editDialog.get("select").element).toHaveProperty("value", "opening");
-    await editDialog.get("select").setValue("catering");
-    await editDialog.get("form").trigger("submit");
-    await flushPromises();
-    expect(store.gamedays[gameday.id]?.slots.map(slot => slot.roleId)).toEqual(["catering"]);
-
-    await page.get("button[aria-label='Remove duty']").trigger("click");
-    await flushPromises();
-    expect(store.gamedays[gameday.id]?.slots).toEqual([]);
-    expect(store.savePlan).toHaveBeenCalledTimes(3);
-  });
-
-  it("keeps an assigned gameday duty locked", async () => {
-    const { store, gameday } = seedSchedule();
+  it("shows a completed match duty as Completed on the gameday card", async () => {
+    const { store } = seedSchedule();
+    const match = Object.values(store.matches)[1]!;
     const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
-    store.addDuty({ scope: "gameday", parentId: gameday.id }, "opening");
-    Object.assign(store.gamedays[gameday.id]!.slots[0]!, { assignmentStatus: "ASSIGNED", assignedMemberId: member.id });
+    Object.assign(match.slots[0]!, { assignmentStatus: "COMPLETED", assignedMemberId: member.id });
     const page = await mountSuspended(SchedulePage, {
       route: "/plans/test-plan",
       global: { plugins: [pinia] },
     });
 
     expect(page.text()).toContain("Anna Schmidt");
-    expect(page.get("button[aria-label='Edit duty']").attributes("disabled")).toBeDefined();
-    expect(page.get("button[aria-label='Remove duty']").attributes("disabled")).toBeDefined();
-    expect(store.savePlan).not.toHaveBeenCalled();
+    expect(page.text()).toContain("Completed");
+    expect(page.text()).not.toContain("Assigned");
+  });
+
+  it("shows a legacy club-wide helper team as no helper team", async () => {
+    const store = usePlanStore();
+    const raw = structuredClone(legacyPlan);
+    raw.matches["match-1"].helperTeamId = "club-wide";
+    store.plan = parseSeasonPlan(raw);
+    const page = await mountSuspended(SchedulePage, {
+      route: `/plans/${raw.id}`,
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("No helper team");
+    expect(page.text()).not.toContain("club-wide");
+  });
+
+  it("shows gameday duties read-only on the gameday card", async () => {
+    const { store, gameday } = seedSchedule();
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "opening");
+    store.addDuty({ scope: "gameday", parentId: gameday.id }, "catering");
+    const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
+    Object.assign(store.gamedays[gameday.id]!.slots[1]!, { assignmentStatus: "ASSIGNED", assignedMemberId: member.id });
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("Gameday duties");
+    expect(page.text()).toContain("Hall opening");
+    expect(page.text()).toContain("Catering");
+    expect(page.text()).toContain("Anna Schmidt");
+    expect(page.text()).toContain("Open");
+    // Gameday duty management lives on the assignments page, not the schedule.
+    expect(page.findAll("button").some(button => button.text() === "Add gameday duty")).toBe(false);
+    expect(page.find("button[aria-label^='Edit ']").exists()).toBe(false);
+    expect(page.find("button[aria-label^='Remove ']").exists()).toBe(false);
   });
 
   it("offers to create the first gameday and hides empty schedule stats", async () => {

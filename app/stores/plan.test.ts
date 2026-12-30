@@ -717,6 +717,50 @@ describe("usePlanStore", () => {
       expect(JSON.stringify(store.plan)).toBe(before);
     });
 
+    it("assigns, reassigns, and clears gameday duties with the shared rules", () => {
+      const store = planWithDuties();
+      store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+      store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+      const slot = store.addDuty({ scope: "gameday", parentId: "g1" }, "hall_key");
+      const eligible = store.addMember({ name: "Eligible", skillIds: ["esb"] })!;
+      const ineligible = store.addMember({ name: "Ineligible" })!;
+      const other = store.addMember({ name: "Other", skillIds: ["esb"] })!;
+      const duty = { scope: "gameday", parentId: "g1", dutyId: slot.id } as const;
+
+      expect(() => store.assignDuty(duty, ineligible.id)).toThrow("required capability");
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null });
+
+      store.assignDuty(duty, eligible.id);
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: eligible.id });
+      expect(store.isDirty).toBe(true);
+
+      store.assignDuty(duty, other.id);
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: other.id, customHelperName: null });
+
+      store.assignDuty(duty, null, "Guest Helper");
+      expect(slot).toMatchObject({ assignmentStatus: "ASSIGNED", assignedMemberId: null, customHelperName: "Guest Helper" });
+
+      slot.assignmentStatus = "COMPLETED";
+      store.assignDuty(duty, null, null);
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null, customHelperName: null });
+    });
+
+    it("clears a duty through unassign semantics, resetting check-in", () => {
+      const store = planWithDuties();
+      store.plan!.skills.esb = { id: "esb", name: "ESB", updatedAt: new Date(0) };
+      store.plan!.config.roles.push({ id: "hall_key", name: "Hall key", scope: "gameday", requiredSkillId: "esb" });
+      const slot = store.addDuty({ scope: "gameday", parentId: "g1" }, "hall_key");
+      const member = store.addMember({ name: "Eligible", skillIds: ["esb"] })!;
+      const duty = { scope: "gameday", parentId: "g1", dutyId: slot.id } as const;
+
+      expect(() => store.unassignDuty(duty)).toThrow("not assigned");
+      store.assignDuty(duty, member.id);
+      store.plan!.gamedays.g1!.slots[0]!.checkedIn = true;
+      store.unassignDuty(duty);
+
+      expect(slot).toMatchObject({ assignmentStatus: "OPEN", assignedMemberId: null, customHelperName: null, checkedIn: false });
+    });
+
     it("keeps bulk-added duties after the plan is saved and reloaded", async () => {
       let savedBlob = "";
       let savedRevision = 0;

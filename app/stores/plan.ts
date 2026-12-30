@@ -16,7 +16,7 @@ import { defineStore, skipHydrate } from "pinia";
 import { computed, ref, toRaw } from "vue";
 import examplePlan from "../../test/fixtures/plan-2025-2026.json";
 import { useDecryption, useEncryption } from "../composables/use-crypto";
-import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment } from "../utils/helper-assignment";
+import { autoAssignMatchDuties, claimDuty, completeClosedAssignments, setDutyAssignment, unassignDuty as unassignDutyOperation } from "../utils/helper-assignment";
 import {
   addDuties as addDutiesOperation,
   addDuty as addDutyOperation,
@@ -727,6 +727,22 @@ export const usePlanStore = defineStore("plan", () => {
     setMatchHelperTeam(plan.value, matchId, teamId, new Date());
   }
 
+  /** Assign, reassign, or clear any duty through the shared assignment rules (capability checked). */
+  function assignDuty(ref: DutyRef, memberId: string | null, customHelperName?: string | null) {
+    if (!plan.value)
+      return;
+
+    setDutyAssignment(plan.value, ref, { memberId, customHelperName }, new Date());
+  }
+
+  /** Return an assigned or completed duty to OPEN, clearing its assignee, guest name, and check-in. */
+  function unassignDuty(ref: DutyRef) {
+    if (!plan.value)
+      return;
+
+    unassignDutyOperation(plan.value, ref, new Date());
+  }
+
   function assignMemberToSlot(
     matchId: string,
     slotId: string,
@@ -736,12 +752,7 @@ export const usePlanStore = defineStore("plan", () => {
     if (!plan.value || !plan.value.matches[matchId])
       return;
 
-    setDutyAssignment(
-      plan.value,
-      { scope: "match", parentId: matchId, dutyId: slotId },
-      { memberId, customHelperName },
-      new Date(),
-    );
+    assignDuty({ scope: "match", parentId: matchId, dutyId: slotId }, memberId, customHelperName);
   }
 
   function claimSlot(matchId: string, slotId: string, memberId = selectedMemberId.value) {
@@ -854,6 +865,8 @@ export const usePlanStore = defineStore("plan", () => {
     updateDuty,
     deleteDuty,
     addDuties,
+    assignDuty,
+    unassignDuty,
     assignMemberToSlot,
     claimSlot,
     clearMatchSlots,

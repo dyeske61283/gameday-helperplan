@@ -28,6 +28,31 @@ describe("season plan schema", () => {
     expect(plan.matches["match-1"]?.slots.map(slot => slot.assignmentStatus)).toEqual(["OPEN", "ASSIGNED"]);
   });
 
+  it("normalizes the legacy club-wide helper-team sentinel to no helper team", () => {
+    const legacy = JSON.parse(JSON.stringify(legacyPlan));
+    legacy.matches["match-1"].helperTeamId = "club-wide";
+    legacy.matches["match-2"] = { ...structuredClone(legacy.matches["match-1"]!), id: "match-2", helperTeamId: "team-1" };
+    const source = structuredClone(legacy);
+
+    const plan = parseSeasonPlan(legacy);
+
+    expect(plan.matches["match-1"]?.helperTeamId).toBeUndefined();
+    expect("helperTeamId" in plan.matches["match-1"]!).toBe(false);
+    expect(plan.matches["match-2"]?.helperTeamId).toBe("team-1");
+    expect(legacy).toEqual(source);
+  });
+
+  it("normalizes the sentinel on plans that already use the current schema", () => {
+    const current = JSON.parse(JSON.stringify(parseSeasonPlan(legacyPlan)));
+    current.matches["match-1"].helperTeamId = "club-wide";
+    const source = structuredClone(current);
+
+    const plan = parseSeasonPlan(current);
+
+    expect(plan.matches["match-1"]?.helperTeamId).toBeUndefined();
+    expect(current).toEqual(source);
+  });
+
   it("restores omitted legacy match and gameday duty slots", () => {
     const source = JSON.parse(JSON.stringify(legacyPlan));
     delete source.matches["match-1"]!.slots;

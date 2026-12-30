@@ -16,8 +16,8 @@ export function useDutySlots() {
   const draft = ref<DutyDraft | null>(null);
   const roleId = ref("");
   const error = ref("");
-  /** True once the draft's change is in the live plan but not yet saved. */
-  const applied = ref(false);
+  /** The change already in the live plan while waiting for a successful save. */
+  const applied = ref<{ dutyId: string; roleId: string } | null>(null);
   const draftRoles = computed(() => planStore.roles.filter(role => role.scope === draft.value?.scope));
   const title = computed(() => {
     if (draft.value?.dutyId)
@@ -46,7 +46,7 @@ export function useDutySlots() {
     draft.value = { scope, parentId, dutyId: null };
     roleId.value = "";
     error.value = "";
-    applied.value = false;
+    applied.value = null;
   }
 
   function openEdit(duty: DutyRef) {
@@ -54,32 +54,39 @@ export function useDutySlots() {
     draft.value = { ...duty };
     roleId.value = parent?.slots.find(slot => slot.id === duty.dutyId)?.roleId ?? "";
     error.value = "";
-    applied.value = false;
+    applied.value = null;
   }
 
   function close() {
     draft.value = null;
-    applied.value = false;
+    applied.value = null;
   }
 
   async function saveDraft() {
     const target = draft.value;
     if (!target)
       return;
-    if (!applied.value) {
-      try {
-        if (target.dutyId)
-          planStore.updateDuty({ scope: target.scope, parentId: target.parentId, dutyId: target.dutyId }, roleId.value);
-        else
-          planStore.addDuty(target, roleId.value);
+    try {
+      if (applied.value) {
+        // Retry after a failed save: update the duty already in the live plan instead of adding a second one.
+        if (applied.value.roleId !== roleId.value) {
+          planStore.updateDuty({ scope: target.scope, parentId: target.parentId, dutyId: applied.value.dutyId }, roleId.value);
+          applied.value = { ...applied.value, roleId: roleId.value };
+        }
       }
-      catch (err) {
-        // The plan is unchanged: keep the editor open and explain what was rejected.
-        error.value = localized((err as Error).message, "ui.duties.changeFailed");
-        return;
+      else if (target.dutyId) {
+        planStore.updateDuty({ scope: target.scope, parentId: target.parentId, dutyId: target.dutyId }, roleId.value);
+        applied.value = { dutyId: target.dutyId, roleId: roleId.value };
       }
-      // The change is now in the live plan, so a retry after a failed save must not apply it twice.
-      applied.value = true;
+      else {
+        const slot = planStore.addDuty(target, roleId.value);
+        applied.value = { dutyId: slot.id, roleId: roleId.value };
+      }
+    }
+    catch (err) {
+      // The plan is unchanged: keep the editor open and explain what was rejected.
+      error.value = localized((err as Error).message, "ui.duties.changeFailed");
+      return;
     }
     if (!await persist()) {
       error.value = saveFailure();
