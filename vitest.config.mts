@@ -53,6 +53,7 @@ export default defineConfig({
         test: {
           name: "workflow",
           include: ["test/nuxt/*.{test,spec}.ts"],
+          setupFiles: ["./test/nuxt/setup.ts"],
           environment: "nuxt",
           testTimeout: 5000,
         },
