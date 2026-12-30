@@ -54,10 +54,17 @@ The initial feed scopes are:
 - `member-duties`: only duties assigned to the selected member, including
   match-level and gameday-level duties.
 
+**Update (2026-12-29):** Personal calendar configuration supports choosing
+event types and offers both the `.ics` download and a live subscription for
+the chosen event types. The token scope must encode the selected event filter
+rather than only a fixed member scope. At minimum, personal event types cover
+the selected member's duties and opt-in playing fixtures; exact UI and filter
+encoding belong in the personal calendar issue.
+
 Full-plan `.ics` download belongs on the plan schedule and contains all
-matches. Member `.ics` download belongs in the cockpit and contains only the
-selected member's duties. These downloads remain client-generated and do not
-require a feed token.
+matches. Personal calendar downloads belong in the cockpit and contain only
+the event types selected by the member, including duties and opt-in playing
+fixtures. Downloads remain client-generated and do not require a feed token.
 
 Feed requests and token creation must use conservative handling:
 

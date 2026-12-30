@@ -37,6 +37,15 @@ guardrails before migration work is cut.
 6. **Migration effort and deadline.** A viable migration before April 2027,
    including existing Deno KV data and shared links on the current host.
 
+**Maintainer weighting (2026-12-29):** Cost and operational proof dominate the
+choice. Zero cost is preferred; a small fixed cost is acceptable when it
+materially reduces operational problems. Portability matters little in
+comparison. The platform choice remains a maintainer decision supported by
+realistic cost, limits, and operations evidence from the Phase 0 evaluation.
+Upcoming live-tracking provider transitions (NuLiga to Handball360 /
+handball.net and iSquad) may affect integration planning and should be noted
+in the evaluation.
+
 ## Decision
 
 **Provisional:** Cloudflare Workers is the leading candidate.
@@ -59,6 +68,9 @@ other candidate must be assessed first.
 
 - Cloudflare Workers + D1 + Durable Objects.
 - Fly.io + a managed Postgres or SQLite-backed volume.
+- Vite+ `void` CLI deployment path to Cloudflare Workers.
+- Deno Worker D cluster/CellD direction with external object storage (for
+  example, a Fly.io-hosted bucket); verify current availability and fit.
 - Vercel or Netlify + a managed database.
 - Render or Railway.
 - Self-hosting, if it is operationally simpler than expected.

@@ -2,7 +2,7 @@
 
 **Status:** accepted
 
-Claiming an open eligible duty is immediately binding and requires no approval. The assigned helper team receives prominent self-claim presentation, while eligible club-wide members may also claim; helper-team membership is a preference, not a hard eligibility gate. Because people are not expected to check in or confirm duties, an assigned duty becomes completed after the gameday closing time. Swaps and replacement requests, including approval by the receiving party, are deferred to version 1.1.
+Claiming an open eligible duty is immediately binding and requires no approval. The assigned helper team receives prominent self-claim presentation, while eligible club-wide members may also claim; helper-team membership is a preference, not a hard eligibility gate. Because people are not expected to check in or confirm duties, an assigned duty becomes completed after the gameday closing time. Swaps and replacement requests, including approval by the receiving party, are superseded by ADR 0013: organizer-proposed season assignments require helper confirmation, and helper-led trade requests are accepted by the receiving helper without organizer approval. Immediate claiming and time-based completion remain unchanged.
 
 **Consequences:**
 
@@ -21,5 +21,6 @@ Claiming an open eligible duty is immediately binding and requires no approval. 
 - Capability eligibility is evaluated from `Role.requiredSkillId` and `Member.skillIds` by the shared domain predicate used by both manual and automatic assignment.
 - Completion is a deterministic domain transition after a gameday's closing time. Check-in remains legacy data and is not used to determine completion.
 
-**Implementation State:** implemented for schema v0/v1 → v2; swap and replacement
-workflows remain deferred.
+**Implementation State:** implemented for schema v0/v1 → v2. Swap and
+replacement behavior is decided in ADR 0013; implementation is pending in
+issues #117 and #118.
