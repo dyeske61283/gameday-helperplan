@@ -130,7 +130,6 @@ April 2027.
   import) and the import identity/alias policy in #97.
 - Decide live-tracking provider/data access and embed-vs-API approach in #120;
   note likely transition from NuLiga to Handball360/handball.net and iSquad.
-- Confirm stakeholder sharing/feedback completion for #85.
 - Review German copy and visual direction where the linked issues request it.
 
 ## What agents can pick up next
