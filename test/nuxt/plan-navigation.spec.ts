@@ -257,4 +257,35 @@ describe("persistent plan navigation", () => {
     expect(dialog!.textContent).toContain("Timekeeper");
     page.unmount();
   });
+
+  it("opens a second organizer assignment editor when the duty deep link changes without unmounting", async () => {
+    const { store, match } = seedPlan();
+    store.plan!.config.roles.push({ id: "secretary", name: "Secretary", scope: "match" });
+    const first = match.slots[0]!;
+    const second = store.addDuty({ scope: "match", parentId: match.id }, "secretary");
+    const page = await mountSuspended(AssignmentsPage, {
+      route: `/plans/test-plan/assignments?match=${match.id}&duty=${first.id}`,
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    const dialog = () => [...document.querySelectorAll("[role='dialog']")].find(element => element.textContent?.includes("Assign Helper to Slot"));
+    expect(dialog()?.textContent).toContain("Timekeeper");
+    await [...dialog()!.querySelectorAll("button")].find(button => button.textContent?.trim() === "Cancel")!.click();
+    await flushPromises();
+    expect(dialog()).toBeUndefined();
+
+    const router = (page.vm as { $router: { push: (path: string) => Promise<void> } }).$router;
+    await router.push(`/plans/test-plan/assignments?match=${match.id}&duty=${second.id}`);
+    await flushPromises();
+    expect(dialog()?.textContent).toContain("Secretary");
+
+    await [...dialog()!.querySelectorAll("button")].find(button => button.textContent?.trim() === "Cancel")!.click();
+    await flushPromises();
+    await router.push("/plans/test-plan/assignments");
+    await flushPromises();
+    await router.push(`/plans/test-plan/assignments?match=${match.id}&duty=${first.id}`);
+    await flushPromises();
+    expect(dialog()?.textContent).toContain("Timekeeper");
+    page.unmount();
+  });
 });

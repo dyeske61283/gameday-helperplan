@@ -49,21 +49,23 @@ function selectMember(memberId: string) {
 
 usePlanInit();
 
-const handledDeepLink = ref(false);
+const handledDeepLinkKey = ref<string | null>(null);
 function openDutyFromQuery() {
-  if (!planStore.plan || handledDeepLink.value)
-    return;
   const dutyId = typeof route.query.duty === "string" ? route.query.duty : "";
   const matchId = typeof route.query.match === "string" ? route.query.match : "";
   const gamedayId = typeof route.query.gameday === "string" ? route.query.gameday : "";
-  if (!dutyId || (!matchId && !gamedayId))
+  const deepLinkKey = dutyId && (matchId || gamedayId) ? `${matchId}|${gamedayId}|${dutyId}` : null;
+  if (handledDeepLinkKey.value === deepLinkKey)
+    return;
+  handledDeepLinkKey.value = null;
+  if (!planStore.plan || !deepLinkKey)
     return;
   if (matchId) {
     const match = planStore.matches[matchId];
     const slot = match?.slots.find(candidate => candidate.id === dutyId);
     if (match && slot) {
       openAssignmentModal("match", match.id, slot);
-      handledDeepLink.value = true;
+      handledDeepLinkKey.value = deepLinkKey;
     }
     return;
   }
@@ -71,7 +73,7 @@ function openDutyFromQuery() {
   const slot = gameday?.slots.find(candidate => candidate.id === dutyId);
   if (gameday && slot) {
     openAssignmentModal("gameday", gameday.id, slot);
-    handledDeepLink.value = true;
+    handledDeepLinkKey.value = deepLinkKey;
   }
 }
 watch(
