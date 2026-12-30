@@ -41,7 +41,6 @@ describe("persistent plan navigation", () => {
   let pinia: ReturnType<typeof createPinia>;
 
   beforeEach(() => {
-    window.localStorage.clear();
     pinia = createPinia();
     setActivePinia(pinia);
     useToast().clear();
@@ -86,7 +85,7 @@ describe("persistent plan navigation", () => {
     organizer.unmount();
   });
 
-  it("persists the selected person per plan from the top-right switcher", async () => {
+  it("switches the selected person per plan from the top-right switcher", async () => {
     const { store, anna } = seedPlan("plan-a", "key-a");
     const page = await mountSuspended(DefaultLayout, {
       route: "/plans/plan-a",
@@ -98,9 +97,6 @@ describe("persistent plan navigation", () => {
     await flushPromises();
 
     expect(store.selectedMemberId).toBe(anna.id);
-    expect(JSON.parse(window.localStorage.getItem("gameday-selected-member") ?? "{}")).toMatchObject({
-      "plan-a": anna.id,
-    });
 
     store.createNewPlan("plan-b", "key-b", { clubName: "Other", season: "2026/2027" });
     expect(store.selectedMemberId).toBeNull();

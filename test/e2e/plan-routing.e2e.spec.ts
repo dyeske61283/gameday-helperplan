@@ -508,6 +508,26 @@ describe("plan-scoped routing", async () => {
     await page.close();
   }, 90000);
 
+  it("persists the selected person from the top-right switcher across reloads", async () => {
+    const page = await createPage();
+    await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
+    await page.goto(testUrl(`/plans/${seededPlanId}${seededPlanHash}`), { waitUntil: "domcontentloaded" });
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
+
+    const switcher = page.getByLabel("Selected person", { exact: true });
+    await switcher.selectOption("member-aaron-zipp");
+    expect(await switcher.inputValue()).toBe("member-aaron-zipp");
+    await expect.poll(() => page.evaluate(
+      planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId],
+      seededPlanId,
+    )).toBe("member-aaron-zipp");
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
+    await expect.poll(() => switcher.inputValue()).toBe("member-aaron-zipp");
+    await page.close();
+  }, 90000);
+
   it("copies a canonical share link and reports clipboard failure", async () => {
     const page = await createPage();
     const waitForShareControl = monitorSharePage(page);
