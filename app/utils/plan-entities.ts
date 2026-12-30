@@ -91,7 +91,7 @@ function suggestEntityId(id: string, candidates: Iterable<string>): string | und
 
 export function entityNotFoundMessage(label: string, id: string, candidates: Iterable<string>): string {
   const suggestion = suggestEntityId(id, candidates);
-  return suggestion ? `${label} ${id} not found; did you mean ${suggestion}?` : `${label} not found: ${id}`;
+  return suggestion ? `${label} "${id}" not found; did you mean "${suggestion}"?` : `${label} not found: "${id}"`;
 }
 
 function requireEntity<T>(collection: Record<string, T>, id: string, label: string): T {
@@ -722,8 +722,8 @@ function requireRoleForScope(plan: SeasonPlan, roleId: string, scope: DutyScope,
   if (!role)
     fail("NOT_FOUND", entityNotFoundMessage("Role", roleId, plan.config.roles.map(candidate => candidate.id)));
   if (role.scope !== scope) {
-    const target = parentId ? `${scope} ${parentId}` : `${scope} duties`;
-    fail("VALIDATION", `role ${roleId} has scope ${role.scope} and cannot be attached to ${target}`);
+    const target = parentId ? `${scope} "${parentId}"` : `${scope} duties`;
+    fail("VALIDATION", `role "${roleId}" has scope ${role.scope} and cannot be attached to ${target}`);
   }
   return role;
 }

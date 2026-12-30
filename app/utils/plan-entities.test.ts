@@ -149,7 +149,7 @@ describe("plan entity operations", () => {
     expectDomainError(() => addMatch(plan, { time: "2026-11-01T18:00:00.000Z", homeTeamId: "missing", awayTeamName: "Guests" }, now), "NOT_FOUND", "Team not found");
     expectDomainError(() => addGameday(plan, { date: "2026-11-01", locationId: "missing" }, now), "NOT_FOUND", "Location not found");
     expectDomainError(() => addRole(plan, { name: "Door", scope: "gameday", requiredSkillId: "missing" }, now), "NOT_FOUND", "Skill not found");
-    expectDomainError(() => addDuty(plan, "match", "match-1", { roleId: "volunteer" }, now), "VALIDATION", "role volunteer has scope gameday and cannot be attached to match match-1");
+    expectDomainError(() => addDuty(plan, "match", "match-1", { roleId: "volunteer" }, now), "VALIDATION", "role \"volunteer\" has scope gameday and cannot be attached to match \"match-1\"");
     expectDomainError(() => addMatch(plan, { time: "2026-02-30T18:00:00.000Z", homeTeamId: "team-1", awayTeamName: "Guests" }, now), "VALIDATION", "expected a Z-suffixed UTC string like 2026-09-26T17:00:00.000Z");
     expectDomainError(() => addGameday(plan, { date: "2026-02-30", locationId: "location-1" }, now), "VALIDATION", "ISO date");
     expectDomainError(() => addGameday(plan, { date: "2026-11-01", locationId: "location-1", openingTime: "18:00", closingTime: "12:00" }, now), "VALIDATION", "closing time");
@@ -264,10 +264,10 @@ describe("plan entity operations", () => {
     const plan = fixture();
     const before = JSON.stringify(plan);
 
-    expectDomainError(() => addDuties(plan, "match", ["match-1", "missing"], ["timekeeper"], now), "NOT_FOUND", "Match not found: missing");
-    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["timekeeper", "volunteer"], now), "VALIDATION", "role volunteer has scope gameday and cannot be attached to match match-1");
-    expectDomainError(() => addDuties(plan, "gameday", ["gameday-1"], ["timekeeper"], now), "VALIDATION", "role timekeeper has scope match and cannot be attached to gameday gameday-1");
-    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["missing-role"], now), "NOT_FOUND", "Role not found: missing-role");
+    expectDomainError(() => addDuties(plan, "match", ["match-1", "missing"], ["timekeeper"], now), "NOT_FOUND", "Match not found: \"missing\"");
+    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["timekeeper", "volunteer"], now), "VALIDATION", "role \"volunteer\" has scope gameday and cannot be attached to match \"match-1\"");
+    expectDomainError(() => addDuties(plan, "gameday", ["gameday-1"], ["timekeeper"], now), "VALIDATION", "role \"timekeeper\" has scope match and cannot be attached to gameday \"gameday-1\"");
+    expectDomainError(() => addDuties(plan, "match", ["match-1"], ["missing-role"], now), "NOT_FOUND", "Role not found: \"missing-role\"");
 
     expect(JSON.stringify(plan)).toBe(before);
   });

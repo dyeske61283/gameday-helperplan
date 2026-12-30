@@ -164,7 +164,7 @@ describe("helperplan CLI", () => {
     expect(jsonMissing.status).toBe(1);
     expect(jsonMissing.stdout).toBe("");
     expect(parseJson<{ error: { code: string; message: string } }>(jsonMissing.stderr)).toEqual({
-      error: { code: "NOT_FOUND", message: "Team not found: missing" },
+      error: { code: "NOT_FOUND", message: "Team not found: \"missing\"" },
     });
 
     const bothSources = await run(["teams", "list", "--file", file], { env: { HELPERPLAN_URL: "https://example.com/plans/id#key=secret" } });
@@ -202,12 +202,12 @@ describe("helperplan CLI", () => {
     expect(dutyAdd.status).toBe(1);
     expect(parseJson<{ error: { code: string; message: string } }>(dutyAdd.stderr).error).toEqual({
       code: "NOT_FOUND",
-      message: "Match 24014005 not found; did you mean match-24014005?",
+      message: "Match \"24014005\" not found; did you mean \"match-24014005\"?",
     });
 
     const showMatch = await run(["matches", "show", "24014005", "--file", file, "--json"]);
     expect(showMatch.status).toBe(1);
-    expect(parseJson<{ error: { message: string } }>(showMatch.stderr).error.message).toBe("Match 24014005 not found; did you mean match-24014005?");
+    expect(parseJson<{ error: { message: string } }>(showMatch.stderr).error.message).toBe("Match \"24014005\" not found; did you mean \"match-24014005\"?");
   });
 
   it("names the role scope and parent in scope mismatch errors", async () => {
@@ -218,7 +218,7 @@ describe("helperplan CLI", () => {
     expect(wrongScope.status).toBe(1);
     expect(parseJson<{ error: { code: string; message: string } }>(wrongScope.stderr).error).toEqual({
       code: "VALIDATION",
-      message: "role volunteer has scope gameday and cannot be attached to match match-1",
+      message: "role \"volunteer\" has scope gameday and cannot be attached to match \"match-1\"",
     });
   });
 
