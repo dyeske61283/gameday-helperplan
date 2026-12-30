@@ -164,7 +164,7 @@ describe("helperplan CLI", () => {
     expect(jsonMissing.status).toBe(1);
     expect(jsonMissing.stdout).toBe("");
     expect(parseJson<{ error: { code: string; message: string } }>(jsonMissing.stderr)).toEqual({
-      error: { code: "NOT_FOUND", message: "Team not found: missing" },
+      error: { code: "NOT_FOUND", message: "Team not found: \"missing\"" },
     });
 
     const bothSources = await run(["teams", "list", "--file", file], { env: { HELPERPLAN_URL: "https://example.com/plans/id#key=secret" } });
@@ -181,9 +181,61 @@ describe("helperplan CLI", () => {
     expect(parseJson<{ error: { code: string; message: string } }>(badDate.stderr).error).toMatchObject({ code: "VALIDATION" });
     expect(parseJson<{ error: { message: string } }>(badDate.stderr).error.message).toContain("valid ISO date-time");
 
+    const offsetDate = await run(["matches", "add", "--time", "2026-11-01T18:00:00+00:00", "--home-team", "team-1", "--away-team", "Guests", "--file", file, "--json"]);
+    expect(offsetDate.status).toBe(1);
+    expect(parseJson<{ error: { message: string } }>(offsetDate.stderr).error.message).toContain("expected a Z-suffixed UTC string like 2026-09-26T17:00:00.000Z");
+
     const extra = await run(["teams", "show", "team-1", "junk", "--file", file, "--json"]);
     expect(extra.status).toBe(1);
     expect(parseJson<{ error: { code: string } }>(extra.stderr).error.code).toBe("USAGE");
+  });
+
+  it("suggests entity IDs when a lookup omits the type prefix", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+    const plan = JSON.parse(await readFile(file, "utf8"));
+    plan.matches["match-24014005"] = { ...plan.matches["match-1"], id: "match-24014005" };
+    delete plan.matches["match-1"];
+    await writeFile(file, JSON.stringify(plan));
+
+    const dutyAdd = await run(["matches", "duties", "add", "24014005", "--role", "timekeeper", "--file", file, "--json"]);
+    expect(dutyAdd.status).toBe(1);
+    expect(parseJson<{ error: { code: string; message: string } }>(dutyAdd.stderr).error).toEqual({
+      code: "NOT_FOUND",
+      message: "Match \"24014005\" not found; did you mean \"match-24014005\"?",
+    });
+
+    const showMatch = await run(["matches", "show", "24014005", "--file", file, "--json"]);
+    expect(showMatch.status).toBe(1);
+    expect(parseJson<{ error: { message: string } }>(showMatch.stderr).error.message).toBe("Match \"24014005\" not found; did you mean \"match-24014005\"?");
+  });
+
+  it("names the role scope and parent in scope mismatch errors", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+
+    const wrongScope = await run(["matches", "duties", "add", "match-1", "--role", "volunteer", "--file", file, "--json"]);
+    expect(wrongScope.status).toBe(1);
+    expect(parseJson<{ error: { code: string; message: string } }>(wrongScope.stderr).error).toEqual({
+      code: "VALIDATION",
+      message: "role \"volunteer\" has scope gameday and cannot be attached to match \"match-1\"",
+    });
+  });
+
+  it("explains the expected UTC timestamp format when loading invalid timestamps", async () => {
+    const { directory, file } = await withPlanFile();
+    tempDirectories.push(directory);
+    const plan = JSON.parse(await readFile(file, "utf8"));
+    plan.lastUpdated = "2026-10-25T17:00:00+00:00";
+    plan.matches["match-1"].time = "2026-10-25T17:00:00+00:00";
+    await writeFile(file, JSON.stringify(plan));
+
+    const result = await run(["plan", "show", "--file", file, "--json"]);
+    expect(result.status).toBe(1);
+    const error = parseJson<{ error: { code: string; message: string } }>(result.stderr).error;
+    expect(error.code).toBe("INVALID_PLAN");
+    expect(error.message).toContain("lastUpdated: invalid ISO datetime; expected a Z-suffixed UTC string like 2026-09-26T17:00:00.000Z");
+    expect(error.message).toContain("matches.match-1.time: invalid ISO datetime; expected a Z-suffixed UTC string like 2026-09-26T17:00:00.000Z");
   });
 
   it("requires --yes for non-interactive deletes and never persists rejected deletions", async () => {

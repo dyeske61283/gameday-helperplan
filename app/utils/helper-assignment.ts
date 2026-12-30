@@ -1,5 +1,6 @@
 import type { Member, SeasonPlan, Slot } from "./plan-types.ts";
 import { checkMemberConflict } from "./conflict-detector.ts";
+import { entityNotFoundMessage } from "./plan-entities.ts";
 
 export type AutoAssignOptions = {
   /**
@@ -63,16 +64,17 @@ type DutyContainer = {
 };
 
 function getDutyContainer(plan: SeasonPlan, scope: DutyScope, parentId: string): DutyContainer {
-  const container = scope === "gameday" ? plan.gamedays[parentId] : plan.matches[parentId];
+  const collection = scope === "gameday" ? plan.gamedays : plan.matches;
+  const container = collection[parentId];
   if (!container)
-    throw new DutyAssignmentError("NOT_FOUND", `${scope === "gameday" ? "Gameday" : "Match"} not found: ${parentId}`);
+    throw new DutyAssignmentError("NOT_FOUND", entityNotFoundMessage(scope === "gameday" ? "Gameday" : "Match", parentId, Object.keys(collection)));
   return container;
 }
 
 function findDuty(container: DutyContainer, dutyId: string): Slot {
   const slot = container.slots.find(candidate => candidate.id === dutyId);
   if (!slot)
-    throw new DutyAssignmentError("NOT_FOUND", `Duty not found: ${dutyId}`);
+    throw new DutyAssignmentError("NOT_FOUND", entityNotFoundMessage("Duty", dutyId, container.slots.map(candidate => candidate.id)));
   return slot;
 }
 
@@ -93,7 +95,7 @@ export function setDutyAssignment(
   const customHelperName = assignment.customHelperName?.trim() || null;
 
   if (memberId && !plan.members[memberId])
-    throw new DutyAssignmentError("NOT_FOUND", `Member not found: ${memberId}`);
+    throw new DutyAssignmentError("NOT_FOUND", entityNotFoundMessage("Member", memberId, Object.keys(plan.members)));
   if (options.requireOpen && (slot.assignmentStatus !== "OPEN" || slot.assignedMemberId || slot.customHelperName))
     throw new DutyAssignmentError("INVALID_STATE", "This duty has already been claimed");
   if (memberId && !isMemberEligibleForSlot(plan, slot, memberId))

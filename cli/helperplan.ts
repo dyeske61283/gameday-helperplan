@@ -28,6 +28,7 @@ import {
   deleteRole,
   deleteSkill,
   deleteTeam,
+  entityNotFoundMessage,
   PlanDomainError,
   updateClub,
   updateDuty,
@@ -41,7 +42,7 @@ import {
   updateTeam,
   validatePlanReferences,
 } from "../app/utils/plan-entities.ts";
-import { isIsoDateTime } from "../app/utils/plan-types.ts";
+import { isIsoDateTime, ISO_DATETIME_HINT } from "../app/utils/plan-types.ts";
 import { CliError } from "./errors.ts";
 import { exportPlan, loadPlanDocument, resolvePlanSource, savePlanDocument, updateRemotePlan } from "./plan-source.ts";
 
@@ -183,7 +184,7 @@ function parseNow(args: ParsedArgs): Date {
   if (!value)
     return new Date();
   if (!isIsoDateTime(value))
-    throw new CliError("INVALID_OPTION", `--now must be a valid ISO date-time: ${value}`);
+    throw new CliError("INVALID_OPTION", `--now must be a valid ISO date-time: ${value}; ${ISO_DATETIME_HINT}`);
   return new Date(value);
 }
 
@@ -236,9 +237,10 @@ function scopeCommand(scope: DutyScope): string {
 }
 
 function dutyParent(plan: SeasonPlan, scope: DutyScope, parentId: string): { slots: Slot[] } {
-  const parent = scope === "gameday" ? plan.gamedays[parentId] : plan.matches[parentId];
+  const collection = scope === "gameday" ? plan.gamedays : plan.matches;
+  const parent = collection[parentId];
   if (!parent)
-    throw new CliError("NOT_FOUND", `${scope === "gameday" ? "Gameday" : "Match"} not found: ${parentId}`);
+    throw new CliError("NOT_FOUND", entityNotFoundMessage(scope === "gameday" ? "Gameday" : "Match", parentId, Object.keys(collection)));
   return parent;
 }
 
@@ -246,21 +248,21 @@ function findDuty(plan: SeasonPlan, scope: DutyScope, parentId: string, dutyId: 
   const parent = dutyParent(plan, scope, parentId);
   const slot = parent.slots.find(candidate => candidate.id === dutyId);
   if (!slot)
-    throw new CliError("NOT_FOUND", `Duty not found: ${dutyId}`);
+    throw new CliError("NOT_FOUND", entityNotFoundMessage("Duty", dutyId, parent.slots.map(candidate => candidate.id)));
   return slot;
 }
 
 function requireEntity<T>(collection: Record<string, T>, id: string, label: string): T {
   const entity = collection[id];
   if (!entity)
-    throw new CliError("NOT_FOUND", `${label} not found: ${id}`);
+    throw new CliError("NOT_FOUND", entityNotFoundMessage(label, id, Object.keys(collection)));
   return entity;
 }
 
 function findInArray<T extends { id: string }>(items: T[], id: string, label: string): T {
   const entity = items.find(candidate => candidate.id === id);
   if (!entity)
-    throw new CliError("NOT_FOUND", `${label} not found: ${id}`);
+    throw new CliError("NOT_FOUND", entityNotFoundMessage(label, id, items.map(candidate => candidate.id)));
   return entity;
 }
 
@@ -680,7 +682,7 @@ async function dispatch(plan: SeasonPlan, positionals: string[], args: ParsedArg
       throw new CliError("USAGE", "Use auto-assign match <matchId>");
     const matchId = requirePositional(rest, 1, "match ID");
     if (!plan.matches[matchId])
-      throw new CliError("NOT_FOUND", `Match not found: ${matchId}`);
+      throw new CliError("NOT_FOUND", entityNotFoundMessage("Match", matchId, Object.keys(plan.matches)));
     const result = autoAssignMatchDuties(plan, matchId, {
       now,
       balanceDutyCounts: parseOptionalBoolean(args, "balance-duty-counts", "no-balance-duty-counts"),
