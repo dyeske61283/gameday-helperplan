@@ -160,7 +160,16 @@
     },
     "switcher": {
       "selectedPerson": "Ausgewählte Person",
-      "selectPerson": "Person auswählen"
+      "selectPerson": "Person auswählen",
+      "noPersonSelected": "Keine Person ausgewählt",
+      "changePerson": "Ausgewählte Person ändern",
+      "chooserSearch": "Personen suchen",
+      "chooserTeamFilter": "Nach Team filtern",
+      "chooserList": "Personen",
+      "allTeams": "Alle Teams",
+      "noTeam": "Kein Team",
+      "noMatchingPeople": "Keine passenden Personen.",
+      "confirmSelection": "Auswahl bestätigen"
     },
     "preferences": {
       "menu": "Einstellungen",
@@ -185,7 +194,8 @@
       "assignedDuties": "Zugewiesene Aufgaben",
       "fixtures": "Spiele",
       "manageAssignments": "Zuweisungen verwalten",
-      "noGamedays": "Noch keine Spieltage. Erstellen Sie den ersten Spieltag, um den Spielplan aufzubauen."
+      "noGamedays": "Noch keine Spieltage. Erstellen Sie den ersten Spieltag, um den Spielplan aufzubauen.",
+      "backToOrganizer": "Zurück zur Organisator-Steuerung"
     },
     "dutyLinks": {
       "helperCockpit": "Helfer-Cockpit",
@@ -320,7 +330,8 @@
       "clearFilters": "Filter löschen",
       "saveChanges": "Änderungen speichern",
       "remove": "Entfernen",
-      "members": "Mitglieder"
+      "members": "Mitglieder",
+      "sharePlanLink": "Plan-Link teilen"
     },
     "home": {
       "openPlan": "Helperplan öffnen",
@@ -526,7 +537,10 @@
       "myDuties": "Meine Aufgaben",
       "yourClaimedHelperDuties": "Ihre übernommenen Helferaufgaben.",
       "selectAMemberFromAMatchToSeePersonalDuties": "Wählen Sie in einem Spiel ein Mitglied aus, um persönliche Aufgaben zu sehen.",
-      "youHaveNoPersonalDuties": "Sie haben keine persönlichen Aufgaben."
+      "youHaveNoPersonalDuties": "Sie haben keine persönlichen Aufgaben.",
+      "personCockpit": "Cockpit von {name}",
+      "viewingOtherPerson": "Cockpit von {name} wird angezeigt.",
+      "selectedPersonCue": "Ausgewählte Person: {name}"
     },
     "calendarFeeds": {
       "downloadMatches": "Spiele herunterladen (.ics)",

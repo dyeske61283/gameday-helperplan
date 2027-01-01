@@ -6,5 +6,6 @@ describe("createPlanLink", () => {
     expect(createPlanLink("plan-1", "abc_def")).toBe("/plans/plan-1#key=abc_def");
     expect(createPlanLink("plan-1", "abc_def", "/plans/plan-1/setup")).toBe("/plans/plan-1/setup#key=abc_def");
     expect(createPlanLink("plan-1", "abc_def", "/plans/plan-1/matches/match-1")).toBe("/plans/plan-1/matches/match-1#key=abc_def");
+    expect(createPlanLink("plan-1", "abc_def", "/plans/plan-1/cockpit?member=member-1")).toBe("/plans/plan-1/cockpit?member=member-1#key=abc_def");
   });
 });

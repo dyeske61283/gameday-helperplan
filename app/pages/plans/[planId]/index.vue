@@ -26,14 +26,6 @@ function handleExportICal() {
     return;
   downloadICS(generateMatchICal(planStore.plan), `matches-${planStore.plan.season.replace(/[^\w-]+/g, "-")}.ics`);
 }
-
-const totalMatchesCount = computed(() => Object.keys(planStore.matches).length);
-const totalAssignedSlots = computed(() => {
-  let count = 0;
-  for (const match of Object.values(planStore.matches))
-    count += match.slots.filter(slot => !!slot.assignedMemberId || !!slot.customHelperName).length;
-  return count;
-});
 </script>
 
 <template>
@@ -95,35 +87,6 @@ const totalAssignedSlots = computed(() => {
       <CalendarFeedResult :feed-url="calendarFeed.feedUrl.value" :failed="calendarFeed.failed.value" class="mt-4" />
     </div>
 
-    <div v-if="planStore.gamedaysList.length || totalMatchesCount" class="grid grid-cols-2 gap-4 sm:grid-cols-3">
-      <div class="rounded-xl border border-neutral-200 bg-surface-container-low p-4 dark:border-neutral-800">
-        <div class="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
-          {{ $t("ui.schedule.gamedays") }}
-        </div>
-        <div class="mt-1 text-2xl font-black text-on-surface">
-          {{ planStore.gamedaysList.length }}
-        </div>
-      </div>
-
-      <div class="rounded-xl border border-neutral-200 bg-surface-container-low p-4 dark:border-neutral-800">
-        <div class="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
-          {{ $t("ui.schedule.totalMatches") }}
-        </div>
-        <div class="mt-1 text-2xl font-black text-on-surface">
-          {{ totalMatchesCount }}
-        </div>
-      </div>
-
-      <div class="col-span-2 rounded-xl border border-neutral-200 bg-surface-container-low p-4 dark:border-neutral-800 sm:col-span-1">
-        <div class="text-xs font-semibold uppercase tracking-wider text-on-surface-muted">
-          {{ $t("ui.schedule.staffedDutySlots") }}
-        </div>
-        <div class="mt-1 text-2xl font-black text-primary">
-          {{ totalAssignedSlots }}
-        </div>
-      </div>
-    </div>
-
     <div v-if="planStore.gamedaysList.length" class="flex justify-end">
       <div class="inline-flex rounded-xl border border-neutral-200 p-1 dark:border-neutral-800" role="group" :aria-label="$t('ui.scheduleView')">
         <UButton :variant="viewMode === 'timeline' ? 'soft' : 'ghost'" icon="i-lucide-list" size="sm" @click="viewMode = 'timeline'">
@@ -164,8 +127,8 @@ const totalAssignedSlots = computed(() => {
           <span v-for="emptyDay in month.leadingEmptyDays" :key="`empty-${emptyDay}`" aria-hidden="true" />
           <div v-for="day in month.days" :id="`calendar-${day.date}`" :key="day.date" class="min-h-24 rounded-xl border border-primary/40 bg-primary/5 p-2 text-left text-on-surface hover:border-primary hover:bg-primary/10 sm:min-h-28">
             <span class="font-bold">{{ day.dayNumber }}</span>
-            <span v-for="gameday in day.gamedays" :key="gameday.id" class="mt-2 block truncate rounded-md bg-primary px-2 py-1 text-xs text-white">
-              <a :href="`#gameday-${gameday.id}`" class="block focus:outline-2 focus:outline-offset-2 focus:outline-primary" @click.prevent="showTimeline(gameday.id)">
+            <span v-for="gameday in day.gamedays" :key="gameday.id" class="mt-2 block truncate rounded-md bg-primary px-2 py-1 text-xs">
+              <a :href="`#gameday-${gameday.id}`" class="block text-white focus:outline-2 focus:outline-offset-2 focus:outline-primary dark:text-neutral-950" @click.prevent="showTimeline(gameday.id)">
                 {{ gameday.matchIds.length }}
               </a>
             </span>

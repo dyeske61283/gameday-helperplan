@@ -1,5 +1,5 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { flushPromises } from "@vue/test-utils";
+import { DOMWrapper, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import DefaultLayout from "../../app/layouts/default.vue";
@@ -8,6 +8,8 @@ import CockpitPage from "../../app/pages/plans/[planId]/cockpit.vue";
 import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
 import MatchPage from "../../app/pages/plans/[planId]/matches/[matchId].vue";
 import OrganizerPage from "../../app/pages/plans/[planId]/organizer.vue";
+import SetupPage from "../../app/pages/plans/[planId]/setup.vue";
+import TeamsPage from "../../app/pages/plans/[planId]/teams.vue";
 import { usePlanStore } from "../../app/stores/plan";
 
 function seedPlan(planId = "test-plan", key = "test-key") {
@@ -19,6 +21,7 @@ function seedPlan(planId = "test-plan", key = "test-key") {
     { id: "timekeeper", name: "Timekeeper", scope: "match" },
   ];
   const home = store.addTeam("Home")!;
+  const reserve = store.addTeam("Reserve")!;
   const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
   const match = store.createMatch({
     gamedayId: gameday.id,
@@ -27,14 +30,27 @@ function seedPlan(planId = "test-plan", key = "test-key") {
     awayTeamName: "Visitors",
     roleIds: ["timekeeper"],
   });
-  const anna = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
-  const ben = store.addMember({ name: "Ben Bauer", teamIds: [], skillIds: [] })!;
+  const anna = store.addMember({ name: "Anna Schmidt", teamIds: [home.id], skillIds: [] })!;
+  const ben = store.addMember({ name: "Ben Bauer", teamIds: [reserve.id], skillIds: [] })!;
   vi.spyOn(store, "savePlan").mockResolvedValue(true);
-  return { store, gameday, match, anna, ben };
+  return { store, gameday, match, anna, ben, home, reserve };
 }
 
 function routerOf(wrapper: { vm: unknown }) {
-  return (wrapper.vm as { $router: { currentRoute: { value: { fullPath: string; path: string; hash: string } } } }).$router;
+  return (wrapper.vm as { $router: { currentRoute: { value: { fullPath: string; path: string; hash: string; query: Record<string, string | string[]> } } } }).$router;
+}
+
+async function openAvatarMenu(page: { get: (selector: string) => { trigger: (event: string) => Promise<void> } }) {
+  await page.get("button[aria-label='Preferences']").trigger("click");
+  await flushPromises();
+}
+
+function menuItem(label: string) {
+  return [...document.querySelectorAll("[role='menuitem']")].find(element => element.textContent?.includes(label)) as HTMLElement | undefined;
+}
+
+function dialogElement(title: string) {
+  return [...document.querySelectorAll("[role='dialog']")].find(element => element.textContent?.includes(title));
 }
 
 describe("persistent plan navigation", () => {
@@ -85,23 +101,42 @@ describe("persistent plan navigation", () => {
     organizer.unmount();
   });
 
-  it("switches the selected person per plan from the top-right switcher", async () => {
-    const { store, anna } = seedPlan("plan-a", "key-a");
+  it("changes the selected person per plan from the avatar menu with search and team filters", async () => {
+    const { store, anna, home } = seedPlan("plan-a", "key-a");
     const page = await mountSuspended(DefaultLayout, {
       route: "/plans/plan-a",
       global: { plugins: [pinia] },
     });
 
-    const switcher = page.get("select[aria-label='Selected person']");
-    await switcher.setValue(anna.id);
+    const avatar = page.get("button[aria-label='Preferences']");
+    expect(avatar.text()).toBe("?");
+    await openAvatarMenu(page);
+    const changeItem = menuItem("Change selected person");
+    expect(changeItem).toBeDefined();
+    changeItem!.click();
+    await flushPromises();
+
+    const dialog = new DOMWrapper(dialogElement("Change selected person")!);
+    await dialog.get("select[aria-label='Filter by team']").setValue(home.id);
+    expect(dialog.text()).toContain("Anna Schmidt");
+    expect(dialog.text()).not.toContain("Ben Bauer");
+    await dialog.get("input[aria-label='Search people']").setValue("Anna");
+    await dialog.findAll("button").find(button => button.text().includes("Anna Schmidt"))!.trigger("click");
+    await dialog.findAll("button").find(button => button.text() === "Confirm selection")!.trigger("click");
     await flushPromises();
 
     expect(store.selectedMemberId).toBe(anna.id);
+    expect(avatar.text()).toBe("AS");
 
+    const planA = store.plan!;
     store.createNewPlan("plan-b", "key-b", { clubName: "Other", season: "2026/2027" });
+    await flushPromises();
     expect(store.selectedMemberId).toBeNull();
-    store.createNewPlan("plan-a", "key-a", { clubName: "Club", season: "2026/2027" });
+    expect(avatar.text()).toBe("?");
+    store.plan = planA;
+    await flushPromises();
     expect(store.selectedMemberId).toBe(anna.id);
+    expect(avatar.text()).toBe("AS");
     page.unmount();
   });
 
@@ -109,6 +144,7 @@ describe("persistent plan navigation", () => {
     const store = usePlanStore();
     store.loadExamplePlan();
     store.key = "test-key";
+    store.selectedMemberId = null;
     const planId = store.plan!.id;
     const match = store.matches["match-2025-09-21-maenner-i-0"]!;
     const member = store.membersList[0]!;
@@ -131,27 +167,35 @@ describe("persistent plan navigation", () => {
     expect(peopleHeading).toBeDefined();
     const personResult = page.findAll("a").find(link => link.text().includes(member.name) && link.attributes("href")?.includes("/cockpit"));
     expect(personResult).toBeDefined();
+    expect(personResult!.attributes("href")).toContain(`member=${member.id}`);
     expect(personResult!.attributes("href")).toContain("#key=test-key");
     await personResult!.trigger("click");
     await flushPromises();
 
-    expect(store.selectedMemberId).toBe(member.id);
+    expect(store.selectedMemberId).toBeNull();
     await vi.waitFor(() => {
       expect(routerOf(page).currentRoute.value.path).toBe(`/plans/${planId}/cockpit`);
     });
+    expect(routerOf(page).currentRoute.value.query.member).toBe(member.id);
     expect(routerOf(page).currentRoute.value.hash).toBe("#key=test-key");
     page.unmount();
   });
 
-  it("renders language and theme controls in a secondary menu instead of primary header chrome", async () => {
+  it("puts language, theme, and share actions in the avatar menu area instead of primary chrome", async () => {
     seedPlan();
     const page = await mountSuspended(DefaultLayout, {
       route: "/plans/test-plan",
       global: { plugins: [pinia] },
     });
 
-    expect(page.get("button[aria-label='Preferences']").attributes("aria-label")).toBe("Preferences");
+    const avatar = page.get("button[aria-label='Preferences']");
+    expect(avatar.attributes("aria-label")).toBe("Preferences");
+    expect(avatar.text()).toBe("?");
     expect(page.findAll("button[aria-label='Toggle color mode']")).toHaveLength(0);
+    expect(page.findAll("button[aria-label='Share plan link']")).toHaveLength(1);
+    await openAvatarMenu(page);
+    expect(document.body.textContent).toContain("Language");
+    expect(document.body.textContent).toContain("Theme");
     page.unmount();
   });
 
@@ -183,6 +227,7 @@ describe("persistent plan navigation", () => {
       global: { plugins: [pinia] },
     });
 
+    expect(page.get("h1").text()).toBe("Anna Schmidt's cockpit");
     expect(page.text()).toContain("Timekeeper");
     const links = page.findAll("a");
     const cockpitLink = links.find(link => link.text().includes("Helper cockpit"));
@@ -194,6 +239,55 @@ describe("persistent plan navigation", () => {
     expect(organizerLink!.attributes("href")).toContain(`duty=${slot.id}`);
     expect(organizerLink!.attributes("href")).toContain("#key=test-key");
     expect(page.findAll("button").some(button => button.text() === "Save Plan")).toBe(false);
+  });
+
+  it("shows another person’s cockpit without changing the globally selected person", async () => {
+    const { store, match, anna, ben } = seedPlan();
+    const slot = match.slots[0]!;
+    Object.assign(slot, { assignmentStatus: "ASSIGNED", assignedMemberId: ben.id });
+    store.selectedMemberId = anna.id;
+
+    const page = await mountSuspended(CockpitPage, {
+      route: `/plans/test-plan/cockpit?member=${ben.id}`,
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.get("h1").text()).toBe("Ben Bauer's cockpit");
+    expect(page.text()).toContain("Timekeeper");
+    expect(page.text()).toContain("Viewing Ben Bauer");
+    expect(page.text()).toContain("Anna Schmidt");
+    expect(store.selectedMemberId).toBe(anna.id);
+  });
+
+  it("shows the searched person’s cockpit even when nobody is globally selected", async () => {
+    const { store, match, ben } = seedPlan();
+    const slot = match.slots[0]!;
+    Object.assign(slot, { assignmentStatus: "ASSIGNED", assignedMemberId: ben.id });
+    store.selectedMemberId = null;
+
+    const page = await mountSuspended(CockpitPage, {
+      route: `/plans/test-plan/cockpit?member=${ben.id}`,
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.get("h1").text()).toBe("Ben Bauer's cockpit");
+    expect(page.text()).toContain("Timekeeper");
+    expect(store.selectedMemberId).toBeNull();
+  });
+
+  it("keeps the cockpit member profile select updating the selected person", async () => {
+    const { store, anna } = seedPlan();
+    store.selectedMemberId = null;
+    const page = await mountSuspended(CockpitPage, {
+      route: "/plans/test-plan/cockpit",
+      global: { plugins: [pinia] },
+    });
+
+    await page.get("select[aria-label='Member profile']").setValue(anna.id);
+    await flushPromises();
+
+    expect(store.selectedMemberId).toBe(anna.id);
+    expect(page.get("h1").text()).toBe("Anna Schmidt's cockpit");
   });
 
   it("exposes both cockpit and organizer assignment locations on an assigned fixture duty", async () => {
@@ -221,7 +315,7 @@ describe("persistent plan navigation", () => {
     expect(organizerLink!.attributes("href")).toContain("#key=test-key");
   });
 
-  it("keeps organizer panel focused on organizer actions and links to existing organizer routes", async () => {
+  it("keeps organizer panel focused on readiness and organizer routes", async () => {
     seedPlan();
     const page = await mountSuspended(OrganizerPage, {
       route: "/plans/test-plan/organizer",
@@ -235,8 +329,45 @@ describe("persistent plan navigation", () => {
       expect(link, path).toBeDefined();
       expect(link!.attributes("href")).toContain("#key=test-key");
     }
-    expect(page.findAll("button").some(button => button.text() === "Create gameday")).toBe(true);
+    expect(page.findAll("button").some(button => button.text() === "Create gameday")).toBe(false);
     expect(page.findAll("button").some(button => button.text() === "Claim")).toBe(false);
+  });
+
+  it("provides return paths to the organizer from assignments, setup, and teams", async () => {
+    seedPlan();
+    const pages = [
+      [AssignmentsPage, "/plans/test-plan/assignments"],
+      [SetupPage, "/plans/test-plan/setup"],
+      [TeamsPage, "/plans/test-plan/teams"],
+    ] as const;
+    for (const [component, route] of pages) {
+      const page = await mountSuspended(component, {
+        route,
+        global: { plugins: [pinia] },
+      });
+      const organizerLink = page.findAll("a").find(link => link.attributes("href")?.includes("/plans/test-plan/organizer"));
+      expect(organizerLink, route).toBeDefined();
+      expect(organizerLink!.attributes("href")).toContain("#key=test-key");
+      page.unmount();
+    }
+  });
+
+  it("shows loading instead of unavailable while a shared plan initializes", async () => {
+    const store = usePlanStore();
+    let resolveLoad!: () => void;
+    vi.spyOn(store, "loadPlan").mockReturnValue(new Promise<void>((resolve) => {
+      resolveLoad = resolve;
+    }));
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan#key=test-key",
+      global: { plugins: [pinia] },
+    });
+
+    expect(page.text()).toContain("Loading plan...");
+    expect(page.text()).not.toContain("This plan is unavailable.");
+    resolveLoad();
+    await flushPromises();
+    page.unmount();
   });
 
   it("opens the organizer assignment editor from an assigned-duty deep link", async () => {

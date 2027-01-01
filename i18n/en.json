@@ -160,7 +160,16 @@
     },
     "switcher": {
       "selectedPerson": "Selected person",
-      "selectPerson": "Select person"
+      "selectPerson": "Select person",
+      "noPersonSelected": "No person selected",
+      "changePerson": "Change selected person",
+      "chooserSearch": "Search people",
+      "chooserTeamFilter": "Filter by team",
+      "chooserList": "People",
+      "allTeams": "All teams",
+      "noTeam": "No team",
+      "noMatchingPeople": "No matching people.",
+      "confirmSelection": "Confirm selection"
     },
     "preferences": {
       "menu": "Preferences",
@@ -185,7 +194,8 @@
       "assignedDuties": "Assigned duties",
       "fixtures": "Fixtures",
       "manageAssignments": "Manage assignments",
-      "noGamedays": "No gamedays yet. Create the first gameday to start building this schedule."
+      "noGamedays": "No gamedays yet. Create the first gameday to start building this schedule.",
+      "backToOrganizer": "Back to organizer"
     },
     "dutyLinks": {
       "helperCockpit": "Helper cockpit",
@@ -320,7 +330,8 @@
       "clearFilters": "Clear filters",
       "saveChanges": "Save Changes",
       "remove": "Remove",
-      "members": "Members"
+      "members": "Members",
+      "sharePlanLink": "Share plan link"
     },
     "home": {
       "openPlan": "Open your helper plan",
@@ -526,7 +537,10 @@
       "myDuties": "My duties",
       "yourClaimedHelperDuties": "Your claimed helper duties.",
       "selectAMemberFromAMatchToSeePersonalDuties": "Select a member from a match to see personal duties.",
-      "youHaveNoPersonalDuties": "You have no personal duties."
+      "youHaveNoPersonalDuties": "You have no personal duties.",
+      "personCockpit": "{name}'s cockpit",
+      "viewingOtherPerson": "Viewing {name}'s cockpit.",
+      "selectedPersonCue": "Selected person: {name}"
     },
     "calendarFeeds": {
       "downloadMatches": "Download matches (.ics)",

@@ -70,8 +70,7 @@ onBeforeUnmount(() => {
             {{ $t("ui.brand") }}
           </NuxtLink>
           <div class="flex min-w-0 items-center justify-end gap-2">
-            <PersonSwitcher v-if="showPlanChrome" />
-            <AppPreferencesMenu />
+            <PersonSwitcher />
           </div>
         </div>
         <div v-if="showPlanChrome" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

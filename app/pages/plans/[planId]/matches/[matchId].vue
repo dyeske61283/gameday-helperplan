@@ -82,7 +82,7 @@ async function resumeClaim() {
 
 <template>
   <UContainer class="py-8 max-w-3xl space-y-6">
-    <div v-if="planStore.isLoading" class="py-16 text-center">
+    <div v-if="planStore.isLoading && (!planStore.plan || planStore.plan.id !== String(route.params.planId))" class="py-16 text-center">
       <h1 class="text-xl font-bold">
         {{ $t("ui.match.loadingMatch") }}
       </h1>

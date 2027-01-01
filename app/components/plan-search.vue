@@ -58,10 +58,9 @@ const peopleResults = computed(() => {
 
 const hasResults = computed(() => fixtureResults.value.length > 0 || peopleResults.value.length > 0);
 
-function selectPerson(memberId: string) {
-  planStore.selectedMemberId = memberId;
+function viewPerson(memberId: string) {
   query.value = "";
-  void router.push(relativePlanLink("/cockpit"));
+  void router.push(relativePlanLink(`/cockpit?member=${encodeURIComponent(memberId)}`));
 }
 
 function selectFixture(matchId: string) {
@@ -75,7 +74,7 @@ function openFirstResult() {
     return;
   }
   if (peopleResults.value[0])
-    selectPerson(peopleResults.value[0].id);
+    viewPerson(peopleResults.value[0].id);
 }
 
 watch(() => route.fullPath, () => {
@@ -124,9 +123,9 @@ watch(() => route.fullPath, () => {
           <NuxtLink
             v-for="member in peopleResults"
             :key="member.id"
-            :to="planLink('/cockpit')"
+            :to="planLink(`/cockpit?member=${encodeURIComponent(member.id)}`)"
             class="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:hover:bg-neutral-800"
-            @click.prevent="selectPerson(member.id)"
+            @click.prevent="viewPerson(member.id)"
           >
             <UIcon name="i-lucide-user-round" class="size-4 shrink-0 text-primary" aria-hidden="true" />
             <span class="truncate">{{ member.name }}</span>

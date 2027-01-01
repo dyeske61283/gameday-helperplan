@@ -290,11 +290,11 @@ describe("plan-scoped routing", async () => {
     expect(cockpitUrl.pathname).toBe(`/plans/${seededPlanId}/cockpit`);
     expect(cockpitUrl.hash).toBe(seededPlanHash);
     await cockpitLink.click();
-    await page.getByRole("heading", { name: "My duties" }).waitFor();
+    await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
     await page.locator(`a[href*="/matches/${matchId}"]`).waitFor();
     expect(await page.getByLabel("Member profile", { exact: true }).inputValue()).toBe("member-aaron-zipp");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "My duties" }).waitFor();
+    await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
     await page.locator(`a[href*="/matches/${matchId}"]`).waitFor();
     await browser.close();
   }, 90000);
@@ -340,11 +340,11 @@ describe("plan-scoped routing", async () => {
     await page.getByRole("heading", { name: "Migration Team vs Visitors" }).waitFor();
     expect(await page.getByText("Eligible Helper", { exact: true }).count()).toBeGreaterThan(0);
     await page.getByRole("link", { name: "Open personal cockpit" }).click();
-    await page.getByRole("heading", { name: "My duties" }).waitFor();
+    await page.getByRole("heading", { name: /cockpit/i }).waitFor();
     await page.getByText("Migration Team vs Visitors").first().waitFor();
     await page.getByText("Volunteer", { exact: true }).waitFor();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "My duties" }).waitFor();
+    await page.getByRole("heading", { name: /cockpit/i }).waitFor();
     await page.getByText("Migration Team vs Visitors").first().waitFor();
     await page.close();
   }, 90000);
@@ -499,7 +499,7 @@ describe("plan-scoped routing", async () => {
     await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await page.goto(testUrl(`/plans/${seededPlanId}/cockpit${seededPlanHash}`), { waitUntil: "domcontentloaded" });
 
-    await page.getByRole("heading", { name: "My Duties" }).waitFor();
+    await page.getByRole("heading", { name: /My duties/i }).waitFor();
     const memberProfile = page.getByLabel("Member profile");
     expect(await memberProfile.count()).toBeGreaterThan(0);
     await memberProfile.selectOption({ index: 1 });
@@ -508,15 +508,21 @@ describe("plan-scoped routing", async () => {
     await page.close();
   }, 90000);
 
-  it("persists the selected person from the top-right switcher across reloads", async () => {
+  it("persists the selected person from the avatar menu across reloads", async () => {
     const page = await createPage();
     await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await page.goto(testUrl(`/plans/${seededPlanId}${seededPlanHash}`), { waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
 
-    const switcher = page.getByLabel("Selected person", { exact: true });
-    await switcher.selectOption("member-aaron-zipp");
-    expect(await switcher.inputValue()).toBe("member-aaron-zipp");
+    const avatar = page.getByRole("button", { name: "Preferences" });
+    await expect.poll(() => avatar.textContent()).toBe("?");
+    await avatar.click();
+    await page.getByRole("menuitem", { name: "Change selected person" }).click();
+    const dialog = page.getByRole("dialog", { name: "Change selected person" });
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: /Aaron Zipp/ }).click();
+    await dialog.getByRole("button", { name: "Confirm selection" }).click();
+    await expect.poll(() => avatar.textContent()).toBe("AZ");
     await expect.poll(() => page.evaluate(
       planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId],
       seededPlanId,
@@ -524,7 +530,28 @@ describe("plan-scoped routing", async () => {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
-    await expect.poll(() => switcher.inputValue()).toBe("member-aaron-zipp");
+    await expect.poll(() => page.getByRole("button", { name: "Preferences" }).textContent()).toBe("AZ");
+    await page.close();
+  }, 90000);
+
+  it("opens a searched person’s cockpit without changing the selected person", async () => {
+    const page = await createPage();
+    await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
+    await page.goto(testUrl(`/plans/${seededPlanId}${seededPlanHash}`), { waitUntil: "domcontentloaded" });
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
+
+    const avatar = page.getByRole("button", { name: "Preferences" });
+    await expect.poll(() => avatar.textContent()).toBe("?");
+    await page.getByLabel("Search fixtures and people").fill("Aaron Zipp");
+    await page.getByRole("link", { name: /Aaron Zipp/ }).click();
+    await page.waitForURL(/\/cockpit\?member=member-aaron-zipp/);
+    await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
+    await page.getByText("Viewing Aaron Zipp's cockpit.").waitFor();
+    await expect.poll(() => avatar.textContent()).toBe("?");
+    expect(await page.evaluate(
+      planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId] ?? null,
+      seededPlanId,
+    )).toBeNull();
     await page.close();
   }, 90000);
 
