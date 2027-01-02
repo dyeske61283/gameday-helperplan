@@ -795,6 +795,66 @@ describe("assignments page duty management", () => {
     expect(group.text()).toContain("No gameday duties yet.");
   });
 
+  it("shows a newly saved gameday under active date and unassigned filters", async () => {
+    const { store, gameday } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const dateFilter = page.get("select[aria-label='Filter by gameday']");
+    await dateFilter.setValue(gameday.date);
+    await flushPromises();
+
+    const createCard = page.get("[data-gameday-create]");
+    await button(createCard, "Create gameday").trigger("click");
+    await flushPromises();
+    await createCard.get("form").get("input[type='date']").setValue("2026-10-28");
+    await createCard.get("form").get("select").setValue("hall");
+    await createCard.get("form").trigger("submit");
+    await flushPromises();
+    const dateCreated = store.gamedaysList.find(candidate => candidate.date === "2026-10-28");
+    expect(dateCreated, "date-filtered created gameday").toBeDefined();
+    expect((dateFilter.element as HTMLSelectElement).value).toBe("");
+    expect(page.get(`[data-gameday-id='${dateCreated!.id}']`).get("button[aria-expanded]").attributes("aria-expanded")).toBe("true");
+
+    await page.get("#filter-unassigned").trigger("click");
+    await flushPromises();
+    expect(page.find(`[data-gameday-id='${dateCreated!.id}']`).exists()).toBe(false);
+    await button(createCard, "Create gameday").trigger("click");
+    await flushPromises();
+    await createCard.get("form").get("input[type='date']").setValue("2026-11-05");
+    await createCard.get("form").get("select").setValue("hall");
+    await createCard.get("form").trigger("submit");
+    await flushPromises();
+    const unassignedCreated = store.gamedaysList.find(candidate => candidate.date === "2026-11-05");
+    expect(unassignedCreated, "unassigned-filtered created gameday").toBeDefined();
+    expect(page.get(`[data-gameday-id='${unassignedCreated!.id}']`).get("button[aria-expanded]").attributes("aria-expanded")).toBe("true");
+    expect(page.find(`[data-gameday-id='${dateCreated!.id}']`).exists()).toBe(true);
+  });
+
+  it("hides nonmatching duties while keeping groups matched by location or date visible", async () => {
+    const { gameday, dutyOnlyGameday, earlyMatch } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const search = page.get("input[placeholder='Search team or match...']");
+
+    await search.setValue("Main hall");
+    await flushPromises();
+    const locationGroup = page.get(`[data-gameday-id='${gameday.id}']`);
+    expect(locationGroup.text()).toContain("Main hall");
+    expect(locationGroup.text()).not.toContain("Hall opening");
+    expect(locationGroup.findAll("[data-match-id]")).toHaveLength(0);
+    expect(page.get(`[data-gameday-id='${dutyOnlyGameday.id}']`).text()).not.toContain("Catering");
+
+    await search.setValue("2026-10-25");
+    await flushPromises();
+    const dateGroup = page.get(`[data-gameday-id='${gameday.id}']`);
+    expect(dateGroup.text()).not.toContain("Hall opening");
+    expect(dateGroup.findAll("[data-match-id]").map(match => match.attributes("data-match-id"))).toContain(earlyMatch.id);
+  });
+
   it("creates a match inside its gameday group and inserts it in kickoff order", async () => {
     const { store, gameday, earlyMatch, lateMatch } = seedTimeline();
     const page = await mountSuspended(AssignmentsPage, {
@@ -830,8 +890,10 @@ describe("assignments page duty management", () => {
     });
     const group = page.get(`[data-gameday-id='${gameday.id}']`);
     const toggle = group.get("button[aria-expanded]");
+    const controlsId = toggle.attributes("aria-controls")!;
     expect(toggle.attributes("aria-expanded")).toBe("true");
     expect(toggle.attributes("aria-label")).toBe(`Collapse gameday ${gameday.date} at Main hall`);
+    expect(group.find(`#${controlsId}`).exists()).toBe(true);
     expect(group.text()).toContain("Hall opening");
     expect(group.text()).toContain("Early Guests");
 
@@ -839,6 +901,8 @@ describe("assignments page duty management", () => {
     await flushPromises();
     expect(group.get("button[aria-expanded]").attributes("aria-expanded")).toBe("false");
     expect(group.get("button[aria-expanded]").attributes("aria-label")).toBe(`Expand gameday ${gameday.date} at Main hall`);
+    expect(group.find(`#${controlsId}`).exists()).toBe(true);
+    expect(group.find(`#${controlsId}`).text()).not.toContain("Hall opening");
     expect(group.text()).not.toContain("Hall opening");
     expect(group.text()).not.toContain("Early Guests");
     expect(group.text()).toContain(gameday.date);
@@ -949,6 +1013,40 @@ describe("assignments page duty management", () => {
     await toggle().trigger("click");
     await flushPromises();
     expect(toggle().attributes("aria-expanded")).toBe("false");
+    await search.setValue("");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("true");
+  });
+
+  it("persists filtered bulk targets for groups already in that visible state", async () => {
+    const { gameday } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const group = page.get(`[data-gameday-id='${gameday.id}']`);
+    const toggle = () => group.get("button[aria-expanded]");
+    const search = page.get("input[placeholder='Search team or match...']");
+
+    await search.setValue("Early Guests");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("true");
+    await toggle().trigger("click");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("false");
+
+    await button(page, "Collapse all").trigger("click");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("false");
+    await search.setValue("");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("false");
+
+    await search.setValue("Early Guests");
+    await flushPromises();
+    expect(toggle().attributes("aria-expanded")).toBe("true");
+    await button(page, "Expand all").trigger("click");
+    await flushPromises();
     await search.setValue("");
     await flushPromises();
     expect(toggle().attributes("aria-expanded")).toBe("true");

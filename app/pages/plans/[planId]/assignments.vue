@@ -187,10 +187,8 @@ function gamedayHeaderMatchesQuery(gameday: Gameday, location: Location | undefi
   return searchable.some(value => value.toLowerCase().includes(query));
 }
 
-function gamedaySlotMatchesQuery(slot: Slot, gameday: Gameday, location: Location | undefined, query: string, headerMatches: boolean) {
+function gamedaySlotMatchesQuery(slot: Slot, query: string) {
   if (!query)
-    return true;
-  if (headerMatches)
     return true;
   return [getRoleName(slot.roleId), getMemberName(slot) ?? ""].some(value => value.toLowerCase().includes(query));
 }
@@ -236,7 +234,7 @@ const timelineItems = computed<TimelineItem[]>(() => {
     const visibleSlots = filtersActive
       ? gameday.slots.filter(slot =>
           (!unassignedOnly || !isDutyOccupied(slot))
-          && gamedaySlotMatchesQuery(slot, gameday, location, query, headerMatches),
+          && gamedaySlotMatchesQuery(slot, query),
         )
       : gameday.slots;
     const visibleMatches = filtersActive
@@ -317,15 +315,9 @@ function toggleGamedayGroup(gamedayId: string) {
 function setAllGamedayGroups(expanded: boolean) {
   const gamedayIds = timelineItems.value.flatMap(item => item.kind === "gameday" ? [item.gameday.id] : []);
   for (const gamedayId of gamedayIds) {
-    if (isGamedayExpanded(gamedayId) === expanded)
-      continue;
-    if (hasActiveFilters.value) {
+    if (hasActiveFilters.value)
       filterExpanded[gamedayId] = expanded;
-      baseExpanded[gamedayId] = expanded;
-    }
-    else {
-      baseExpanded[gamedayId] = expanded;
-    }
+    baseExpanded[gamedayId] = expanded;
   }
 }
 
@@ -413,6 +405,20 @@ function cancelGamedayForm() {
   gamedayError.value = "";
 }
 
+function revealCreatedGameday(date: string) {
+  if (selectedGamedayDate.value && selectedGamedayDate.value !== date)
+    selectedGamedayDate.value = "";
+  if (onlyUnassigned.value)
+    onlyUnassigned.value = false;
+  const query = searchQuery.value.trim().toLowerCase();
+  if (query) {
+    const location = planStore.locations.find(candidate => candidate.id === gamedayLocationId.value);
+    const searchable = [date, formatDate(date), location?.name ?? ""];
+    if (!searchable.some(value => value.toLowerCase().includes(query)))
+      searchQuery.value = "";
+  }
+}
+
 async function saveGameday() {
   const saved = await saveDraft(
     draft => planStore.createGameday({
@@ -424,8 +430,10 @@ async function saveGameday() {
     }, draft),
     gamedayError,
   );
-  if (saved)
+  if (saved) {
+    revealCreatedGameday(newGamedayDate.value);
     cancelGamedayForm();
+  }
 }
 
 function openMatchForm(gamedayId: string) {
@@ -1022,96 +1030,97 @@ async function handleSavePlan() {
               </div>
             </form>
 
-            <div
-              v-if="isGamedayExpanded(item.gameday.id)"
-              :id="`gameday-group-${item.gameday.id}`"
-              class="space-y-4"
-            >
-              <div v-if="item.slots.length || !hasActiveFilters" class="space-y-2">
-                <p v-if="!item.slots.length" class="text-sm text-on-surface-variant">
-                  {{ $t("ui.duties.noGamedayDuties") }}
-                </p>
-                <ul v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <li
-                    v-for="slot in item.slots"
-                    :key="slot.id"
-                    :data-slot-id="slot.id"
-                    class="rounded-md transition-colors"
-                    :class="isDutyOccupied(slot) ? '' : 'bg-amber-500/5'"
-                  >
-                    <div
-                      role="button"
-                      tabindex="0"
-                      aria-haspopup="dialog"
-                      class="p-3.5 flex flex-col justify-between gap-3 cursor-pointer transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      @click="openAssignmentModal('gameday', item.gameday.id, slot)"
-                      @keydown.enter.prevent="openAssignmentModal('gameday', item.gameday.id, slot)"
-                      @keydown.space.prevent="openAssignmentModal('gameday', item.gameday.id, slot)"
+            <div :id="`gameday-group-${item.gameday.id}`">
+              <div
+                v-if="isGamedayExpanded(item.gameday.id)"
+                class="space-y-4"
+              >
+                <div v-if="item.slots.length || !hasActiveFilters" class="space-y-2">
+                  <p v-if="!item.slots.length" class="text-sm text-on-surface-variant">
+                    {{ $t("ui.duties.noGamedayDuties") }}
+                  </p>
+                  <ul v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <li
+                      v-for="slot in item.slots"
+                      :key="slot.id"
+                      :data-slot-id="slot.id"
+                      class="rounded-md transition-colors"
+                      :class="isDutyOccupied(slot) ? '' : 'bg-amber-500/5'"
                     >
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="space-y-0.5">
-                          <span class="text-xs font-bold text-on-surface-muted uppercase tracking-wider block">
-                            {{ getRoleName(slot.roleId) }}
-                          </span>
-                          <span
-                            v-if="getRole(slot.roleId)?.requiredSkillId"
-                            class="text-xs text-warning-text flex items-center gap-0.5 font-medium"
-                          >
-                            <UIcon name="i-lucide-award" class="w-3 h-3" />
-                            {{ $t("ui.schedule.capabilityRequired", { capability: getRole(slot.roleId)?.requiredSkillId }) }}
-                          </span>
-                        </div>
-                        <UIcon name="i-lucide-user-round-pen" class="w-3.5 h-3.5 text-on-surface-muted shrink-0" />
-                      </div>
-                      <div class="pt-1">
-                        <div v-if="getMemberName(slot)" class="flex items-center gap-2">
-                          <div class="w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
-                            {{ getMemberName(slot)?.substring(0, 1) }}
+                      <div
+                        role="button"
+                        tabindex="0"
+                        aria-haspopup="dialog"
+                        class="p-3.5 flex flex-col justify-between gap-3 cursor-pointer transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        @click="openAssignmentModal('gameday', item.gameday.id, slot)"
+                        @keydown.enter.prevent="openAssignmentModal('gameday', item.gameday.id, slot)"
+                        @keydown.space.prevent="openAssignmentModal('gameday', item.gameday.id, slot)"
+                      >
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="space-y-0.5">
+                            <span class="text-xs font-bold text-on-surface-muted uppercase tracking-wider block">
+                              {{ getRoleName(slot.roleId) }}
+                            </span>
+                            <span
+                              v-if="getRole(slot.roleId)?.requiredSkillId"
+                              class="text-xs text-warning-text flex items-center gap-0.5 font-medium"
+                            >
+                              <UIcon name="i-lucide-award" class="w-3 h-3" />
+                              {{ $t("ui.schedule.capabilityRequired", { capability: getRole(slot.roleId)?.requiredSkillId }) }}
+                            </span>
                           </div>
-                          <span class="text-sm font-semibold text-on-surface truncate">
-                            {{ getMemberName(slot) }}
-                          </span>
+                          <UIcon name="i-lucide-user-round-pen" class="w-3.5 h-3.5 text-on-surface-muted shrink-0" />
                         </div>
-                        <div v-else-if="!isDutyOccupied(slot)" class="text-xs text-amber-700 dark:text-amber-400 font-medium flex items-center gap-1.5">
-                          <UIcon name="i-lucide-user-plus" class="w-4 h-4" />
-                          <span>{{ $t('ui.assignVolunteer') }}</span>
+                        <div class="pt-1">
+                          <div v-if="getMemberName(slot)" class="flex items-center gap-2">
+                            <div class="w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
+                              {{ getMemberName(slot)?.substring(0, 1) }}
+                            </div>
+                            <span class="text-sm font-semibold text-on-surface truncate">
+                              {{ getMemberName(slot) }}
+                            </span>
+                          </div>
+                          <div v-else-if="!isDutyOccupied(slot)" class="text-xs text-amber-700 dark:text-amber-400 font-medium flex items-center gap-1.5">
+                            <UIcon name="i-lucide-user-plus" class="w-4 h-4" />
+                            <span>{{ $t('ui.assignVolunteer') }}</span>
+                          </div>
+                          <p v-else class="text-xs text-on-surface-muted">
+                            {{ dutyStatusLabel(slot) }}
+                          </p>
                         </div>
-                        <p v-else class="text-xs text-on-surface-muted">
-                          {{ dutyStatusLabel(slot) }}
-                        </p>
                       </div>
-                    </div>
-                    <div class="flex items-center justify-between gap-1 border-t border-neutral-200 px-1 py-1 dark:border-neutral-800">
-                      <UBadge size="md" :color="isDutyOccupied(slot) ? 'success' : 'warning'" variant="subtle">
-                        {{ dutyStatusLabel(slot) }}
-                      </UBadge>
-                      <DutySlotActions
-                        :duty="slot"
-                        scope="gameday"
-                        :parent-id="item.gameday.id"
-                        :role-name="getRoleName(slot.roleId)"
-                        :context="$t('ui.duties.gamedayContext', { date: item.gameday.date })"
-                        :occurrence="roleOccurrence(item.gameday.slots, slot)"
-                        @edit="dutySlots.openEdit($event)"
-                        @remove="dutySlots.remove($event)"
-                      />
-                    </div>
-                  </li>
-                </ul>
-              </div>
+                      <div class="flex items-center justify-between gap-1 border-t border-neutral-200 px-1 py-1 dark:border-neutral-800">
+                        <UBadge size="md" :color="isDutyOccupied(slot) ? 'success' : 'warning'" variant="subtle">
+                          {{ dutyStatusLabel(slot) }}
+                        </UBadge>
+                        <DutySlotActions
+                          :duty="slot"
+                          scope="gameday"
+                          :parent-id="item.gameday.id"
+                          :role-name="getRoleName(slot.roleId)"
+                          :context="$t('ui.duties.gamedayContext', { date: item.gameday.date })"
+                          :occurrence="roleOccurrence(item.gameday.slots, slot)"
+                          @edit="dutySlots.openEdit($event)"
+                          @remove="dutySlots.remove($event)"
+                        />
+                      </div>
+                    </li>
+                  </ul>
+                </div>
 
-              <div v-if="item.matches.length" class="space-y-4">
-                <AssignmentMatchCard
-                  v-for="match in item.matches"
-                  :key="match.id"
-                  :match="match"
-                  :date="item.gameday.date"
-                  :duty-slots="dutySlots"
-                  @assign="slot => openAssignmentModal('match', match.id, slot)"
-                  @helper-team-change="handleHelperTeamChange"
-                  @auto-staff="handleAutoStaff"
-                  @clear-match="handleClearMatch"
-                />
+                <div v-if="item.matches.length" class="space-y-4">
+                  <AssignmentMatchCard
+                    v-for="match in item.matches"
+                    :key="match.id"
+                    :match="match"
+                    :date="item.gameday.date"
+                    :duty-slots="dutySlots"
+                    @assign="slot => openAssignmentModal('match', match.id, slot)"
+                    @helper-team-change="handleHelperTeamChange"
+                    @auto-staff="handleAutoStaff"
+                    @clear-match="handleClearMatch"
+                  />
+                </div>
               </div>
             </div>
           </div>
