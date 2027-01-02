@@ -136,6 +136,74 @@ describe("usePlanStore", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps the newest plan load when an earlier load resolves last", async () => {
+    const store = usePlanStore();
+    const planAId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const planBId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const makePlan = (id: string, clubName: string) => ({
+      ...structuredClone(legacyPlan),
+      id,
+      club: { ...legacyPlan.club, name: clubName },
+    });
+    let resolveA!: (value: { blob: string; revision: number }) => void;
+    let resolveB!: (value: { blob: string; revision: number }) => void;
+    vi.stubGlobal("$fetch", vi.fn((url: string) => new Promise<{ blob: string; revision: number }>((resolve) => {
+      if (url.endsWith(planAId))
+        resolveA = resolve;
+      else
+        resolveB = resolve;
+    })));
+
+    const loadA = store.loadPlan(planAId, "key-a");
+    const loadB = store.loadPlan(planBId, "key-b");
+    expect(store.isLoading).toBe(true);
+    resolveB({ blob: JSON.stringify(makePlan(planBId, "Beta Club")), revision: 2 });
+    await loadB;
+    expect(store.plan?.id).toBe(planBId);
+    expect(store.key).toBe("key-b");
+    expect(store.isLoading).toBe(false);
+
+    resolveA({ blob: JSON.stringify(makePlan(planAId, "Alpha Club")), revision: 1 });
+    await loadA;
+
+    expect(store.plan?.id).toBe(planBId);
+    expect(store.plan?.club.name).toBe("Beta Club");
+    expect(store.key).toBe("key-b");
+    expect(store.isLoading).toBe(false);
+    expect(store.error).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores a stale load failure after a newer plan loaded", async () => {
+    const store = usePlanStore();
+    const planAId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const planBId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    let rejectA!: (err: Error) => void;
+    let resolveB!: (value: { blob: string; revision: number }) => void;
+    vi.stubGlobal("$fetch", vi.fn((url: string) => new Promise<{ blob: string; revision: number }>((resolve, reject) => {
+      if (url.endsWith(planAId))
+        rejectA = reject;
+      else
+        resolveB = resolve;
+    })));
+
+    const loadA = store.loadPlan(planAId, "key-a");
+    const loadB = store.loadPlan(planBId, "key-b");
+    resolveB({
+      blob: JSON.stringify({ ...structuredClone(legacyPlan), id: planBId, club: { ...legacyPlan.club, name: "Beta Club" } }),
+      revision: 2,
+    });
+    await loadB;
+    rejectA(new Error("stale failure"));
+    await loadA;
+
+    expect(store.plan?.id).toBe(planBId);
+    expect(store.key).toBe("key-b");
+    expect(store.error).toBeNull();
+    expect(store.isLoading).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it("marks local edits dirty and clears the state only after a successful save", async () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ revision: 1 }));
     const store = usePlanStore();

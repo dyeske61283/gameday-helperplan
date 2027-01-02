@@ -2,6 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { DOMWrapper, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toRaw } from "vue";
 import DefaultLayout from "../../app/layouts/default.vue";
 import AssignmentsPage from "../../app/pages/plans/[planId]/assignments.vue";
 import CockpitPage from "../../app/pages/plans/[planId]/cockpit.vue";
@@ -427,6 +428,44 @@ describe("persistent plan navigation", () => {
     expect(page.text()).not.toContain("Club");
     resolveLoad();
     await flushPromises();
+    page.unmount();
+  });
+
+  it("does not clear a newer plan when an earlier route load finishes last", async () => {
+    const { store } = seedPlan("plan-b", "key-b");
+    const planB = structuredClone(toRaw(store.plan!));
+    store.$patch({ plan: null, key: null });
+    const pending = new Map<string, () => void>();
+    vi.spyOn(store, "loadPlan").mockImplementation((id, key) => new Promise<void>((resolve) => {
+      pending.set(id, () => {
+        if (id === "plan-b")
+          store.$patch({ plan: structuredClone(planB), key });
+        store.isLoading = false;
+        resolve();
+      });
+    }));
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/plan-a#key=key-a",
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(pending.has("plan-a")).toBe(true);
+
+    const router = (page.vm as { $router: { push: (path: string) => Promise<void> } }).$router;
+    await router.push("/plans/plan-b#key=key-b");
+    await flushPromises();
+    pending.get("plan-b")!();
+    await flushPromises();
+    expect(store.plan?.id).toBe("plan-b");
+    expect(store.key).toBe("key-b");
+
+    pending.get("plan-a")!();
+    await flushPromises();
+
+    expect(store.plan?.id).toBe("plan-b");
+    expect(store.key).toBe("key-b");
+    expect(store.isLoading).toBe(false);
+    expect(page.text()).toContain("Club");
     page.unmount();
   });
 

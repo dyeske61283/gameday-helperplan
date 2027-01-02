@@ -23,8 +23,13 @@ export function usePlanInit() {
   if (needsInitialLoading)
     planStore.isLoading = true;
   let isMounted = false;
+  let latestInitialization = 0;
 
-  async function initializePlan() {
+  function isCurrentRun(run: number, queryId: string | undefined) {
+    return run === latestInitialization && routePlanId() === queryId;
+  }
+
+  async function initializePlan(run: number) {
     // 1. Extract key from URL hash (the fragment stays in the browser URL)
     planStore.initFromUrl();
 
@@ -47,6 +52,8 @@ export function usePlanInit() {
       // Coming from a fresh shared link – load from server
       if (!planStore.plan || planStore.plan.id !== queryId) {
         await planStore.loadPlan(queryId, keyFromStore);
+        if (!isCurrentRun(run, queryId))
+          return;
         if (planStore.plan?.id !== queryId)
           planStore.plan = null;
       }
@@ -57,49 +64,56 @@ export function usePlanInit() {
     else if (queryId) {
       if (storedResume?.id === queryId && storedResume.key) {
         await planStore.loadPlan(queryId, storedResume.key);
+        if (!isCurrentRun(run, queryId))
+          return;
         if (planStore.plan?.id !== queryId)
           planStore.plan = null;
       }
       else {
+        if (!isCurrentRun(run, queryId))
+          return;
         planStore.plan = null;
       }
     }
     else if (storedResume?.id && storedResume.key) {
       // Session resumed from localStorage (e.g. browser refresh on /dashboard)
       await planStore.loadPlan(storedResume.id, storedResume.key);
+      if (!isCurrentRun(run, queryId))
+        return;
     }
     else {
       // No shared or resumed plan: link-first pages render their empty state.
     }
 
+    if (!isCurrentRun(run, queryId))
+      return;
     // Start real-time SSE watcher whenever we have a real plan + key
     planStore.watchPlan();
   }
 
-  onMounted(async () => {
-    isMounted = true;
-    try {
-      await initializePlan();
-    }
-    finally {
-      if (needsInitialLoading)
-        planStore.isLoading = false;
-    }
-  });
-
-  watch(routePlanId, async (queryId, previousId) => {
-    if (!isMounted || !queryId || queryId === previousId)
-      return;
-    const needsLoading = !planStore.plan || planStore.plan.id !== queryId;
+  async function runInitialization(needsLoading: boolean) {
+    const run = ++latestInitialization;
     if (needsLoading)
       planStore.isLoading = true;
     try {
-      await initializePlan();
+      await initializePlan(run);
     }
     finally {
-      if (needsLoading)
+      if (needsLoading && run === latestInitialization)
         planStore.isLoading = false;
     }
+  }
+
+  onMounted(async () => {
+    isMounted = true;
+    await runInitialization(needsInitialLoading);
+  });
+
+  watch(routePlanId, (queryId, previousId) => {
+    if (!isMounted || !queryId || queryId === previousId)
+      return;
+    const needsLoading = !planStore.plan || planStore.plan.id !== queryId;
+    void runInitialization(needsLoading);
   }, { flush: "sync" });
 
   onUnmounted(() => {
