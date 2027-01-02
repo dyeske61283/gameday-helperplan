@@ -18,9 +18,13 @@ order:
 3. A matching locally stored plan ID and key.
 4. No plan, leaving the page's empty state in place.
 
-Successful loads start the plan's SSE watcher; unmounting stops it. A missing
-or invalid key does not authenticate a user and results in an unavailable or
-empty view depending on the route.
+Successful loads start the plan's SSE watcher; unmounting stops it. In-app
+navigation among plan-scoped destinations stays client-side and reuses the
+loaded Pinia plan without a loading state; cold shared links and hard reloads
+retain the client-side loading state because the fragment key is never sent to
+the server. Switching plan IDs clears the previous plan before loading the next
+one. A missing or invalid key does not authenticate a user and results in an
+unavailable or empty view depending on the route.
 
 ## Route Inventory
 
@@ -103,11 +107,12 @@ pnpm exec vitest run --project=e2e test/e2e/plan-routing.e2e.spec.ts
 ```
 
 The routing spec verifies the link-first base state, schedule/calendar toggle,
-direct shared match links, member selection and claiming through cockpit reload,
-team/member create and edit, guest-to-member assignment updates, keyboard-only
-assignment selection, plan-context links, and recoverable load failure. The
-member-selection dialog is audited in light and dark mode. It expects all 11
-browser tests to pass.
+cold-link and reload loading states, flicker-free client-side destination and
+back/forward navigation, direct shared match links, member selection and
+claiming through cockpit reload, team/member create and edit, guest-to-member
+assignment updates, keyboard-only assignment selection, plan-context links, and
+recoverable load failure. The member-selection dialog is audited in light and
+dark mode. It expects all 14 browser tests to pass.
 
 Run the full browser project with `pnpm test:e2e`, the complete suite with
 `pnpm test`, and accessibility checks with `pnpm test:a11y`. The CI workflow

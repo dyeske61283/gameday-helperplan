@@ -169,6 +169,12 @@ export const usePlanStore = defineStore("plan", () => {
     isLoading.value = true;
     error.value = null;
     key.value = decryptionKey;
+    if (plan.value?.id !== id) {
+      plan.value = null;
+      baselinePlan.value = null;
+      storageRevision.value = 0;
+      clearPendingUpdate();
+    }
 
     try {
       const response = await $fetch<{ blob: string; revision?: number }>(`/api/${id}`);

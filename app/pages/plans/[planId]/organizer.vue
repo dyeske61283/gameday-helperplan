@@ -2,7 +2,7 @@
 import { usePlanStore } from "~/stores/plan";
 import { copyToClipboard } from "~/utils/clipboard";
 import { isDutyOccupied } from "~/utils/plan-entities";
-import { createPlanLink } from "~/utils/plan-links";
+import { createPlanLink, createShareLink } from "~/utils/plan-links";
 
 const route = useRoute();
 const planStore = usePlanStore();
@@ -10,7 +10,7 @@ const planStore = usePlanStore();
 usePlanInit();
 
 const planId = computed(() => String(route.params.planId));
-const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
+const shareUrl = computed(() => planStore.key ? createShareLink(planId.value, planStore.key) : "");
 const shareState = ref<"idle" | "copied" | "failed">("idle");
 
 function planLink(path = "") {

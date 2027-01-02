@@ -116,6 +116,26 @@ describe("usePlanStore", () => {
     vi.unstubAllGlobals();
   });
 
+  it("clears a previously loaded plan while loading a different plan id", async () => {
+    const store = usePlanStore();
+    store.createNewPlan("plan-a", "key-a", { clubName: "Alpha", season: "2026/2027" });
+    let rejectFetch!: (err: Error) => void;
+    vi.stubGlobal("$fetch", vi.fn(() => new Promise((_resolve, reject) => {
+      rejectFetch = reject;
+    })));
+
+    const loading = store.loadPlan("plan-b", "key-b");
+    expect(store.isLoading).toBe(true);
+    expect(store.plan).toBeNull();
+    rejectFetch(new Error("storage unavailable"));
+    await loading;
+
+    expect(store.plan).toBeNull();
+    expect(store.isLoading).toBe(false);
+    expect(store.error).toBe("storage unavailable");
+    vi.unstubAllGlobals();
+  });
+
   it("marks local edits dirty and clears the state only after a successful save", async () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ revision: 1 }));
     const store = usePlanStore();

@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { usePlanStore } from "../../../stores/plan";
 import { copyToClipboard } from "../../../utils/clipboard";
-import { createPlanLink } from "../../../utils/plan-links";
+import { createPlanLink, createShareLink } from "../../../utils/plan-links";
 import { resolveUnsavedPlanChoice } from "../../../utils/unsaved-plan";
 
 const route = useRoute();
@@ -17,7 +17,7 @@ const scheduleLink = computed(() => planLink.value);
 const organizerLink = computed(() => planStore.key
   ? createPlanLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/organizer`)
   : `/plans/${route.params.planId}/organizer${route.hash}`);
-const shareUrl = computed(() => planStore.key ? createPlanLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/setup`) : "");
+const shareUrl = computed(() => planStore.key ? createShareLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/setup`) : "");
 const clubName = ref("");
 const season = ref("");
 const contactEmail = ref("");

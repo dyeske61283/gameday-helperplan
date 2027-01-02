@@ -81,7 +81,7 @@ describe("persistent plan navigation", () => {
       expect(href).toContain("/plans/test-plan");
       expect(href).toContain("#key=test-key");
     }
-    expect(links.map(link => new URL(link.attributes("href")!).pathname)).toEqual([
+    expect(links.map(link => new URL(link.attributes("href")!, "http://localhost").pathname)).toEqual([
       "/plans/test-plan",
       "/plans/test-plan/cockpit",
       "/plans/test-plan/organizer",
@@ -402,6 +402,29 @@ describe("persistent plan navigation", () => {
 
     expect(page.text()).toContain("Loading plan...");
     expect(page.text()).not.toContain("This plan is unavailable.");
+    resolveLoad();
+    await flushPromises();
+    page.unmount();
+  });
+
+  it("shows loading instead of the previous plan when switching plan IDs", async () => {
+    const { store } = seedPlan("plan-a", "key-a");
+    let resolveLoad!: () => void;
+    vi.spyOn(store, "loadPlan").mockReturnValue(new Promise<void>((resolve) => {
+      resolveLoad = resolve;
+    }));
+    const page = await mountSuspended(SchedulePage, {
+      route: "/plans/plan-a",
+      global: { plugins: [pinia] },
+    });
+    expect(page.text()).toContain("Club");
+
+    const router = (page.vm as { $router: { push: (path: string) => Promise<void> } }).$router;
+    await router.push("/plans/plan-b#key=key-b");
+    await flushPromises();
+
+    expect(page.text()).toContain("Loading plan...");
+    expect(page.text()).not.toContain("Club");
     resolveLoad();
     await flushPromises();
     page.unmount();
