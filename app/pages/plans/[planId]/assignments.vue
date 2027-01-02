@@ -1129,7 +1129,7 @@ async function handleSavePlan() {
     </div>
 
     <!-- Floating Bottom Save Bar -->
-    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-surface-container-high/90 backdrop-blur-md shadow-2xl border border-neutral-200 dark:border-neutral-700 rounded-full px-6 py-3 flex items-center gap-4 max-w-lg w-full">
+    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-surface-container-high shadow-2xl border border-neutral-200 dark:border-neutral-700 rounded-full px-6 py-3 flex items-center gap-4 max-w-lg w-full">
       <div class="grow text-xs text-on-surface font-medium truncate">
         <span class="font-bold">{{ $t('ui.plan') }}</span> {{ planStore.plan?.club.name || 'Helper Plan' }}
       </div>

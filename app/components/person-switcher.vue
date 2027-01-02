@@ -109,10 +109,10 @@ const menuItems = computed(() => [
       <UButton
         color="neutral"
         variant="outline"
-        :aria-label="$t('ui.preferences.menu')"
+        :aria-label="$t('ui.preferences.avatarMenu', { initials: avatarText })"
         class="size-9 justify-center rounded-full p-0 font-bold"
       >
-        <span aria-hidden="true">{{ avatarText }}</span>
+        <span>{{ avatarText }}</span>
       </UButton>
     </UDropdownMenu>
 

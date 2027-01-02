@@ -522,7 +522,7 @@ describe("plan-scoped routing", async () => {
     await page.goto(testUrl(`/plans/${seededPlanId}${seededPlanHash}`), { waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
 
-    const avatar = page.getByRole("button", { name: "Preferences" });
+    const avatar = page.getByRole("button", { name: /Preferences/ });
     await expect.poll(() => avatar.textContent()).toBe("?");
     await avatar.click();
     await page.getByRole("menuitem", { name: "Change selected person" }).click();
@@ -531,6 +531,7 @@ describe("plan-scoped routing", async () => {
     await dialog.getByRole("button", { name: /Aaron Zipp/ }).click();
     await dialog.getByRole("button", { name: "Confirm selection" }).click();
     await expect.poll(() => avatar.textContent()).toBe("AZ");
+    await expect.poll(() => page.getByRole("button", { name: /AZ.*Preferences/ }).count()).toBe(1);
     await expect.poll(() => page.evaluate(
       planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId],
       seededPlanId,
@@ -538,7 +539,7 @@ describe("plan-scoped routing", async () => {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
-    await expect.poll(() => page.getByRole("button", { name: "Preferences" }).textContent()).toBe("AZ");
+    await expect.poll(() => page.getByRole("button", { name: /AZ.*Preferences/ }).textContent()).toBe("AZ");
     await page.close();
   }, 90000);
 
@@ -548,7 +549,7 @@ describe("plan-scoped routing", async () => {
     await page.goto(testUrl(`/plans/${seededPlanId}${seededPlanHash}`), { waitUntil: "domcontentloaded" });
     await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
 
-    const avatar = page.getByRole("button", { name: "Preferences" });
+    const avatar = page.getByRole("button", { name: /Preferences/ });
     await expect.poll(() => avatar.textContent()).toBe("?");
     await page.getByLabel("Search fixtures and people").fill("Aaron Zipp");
     await page.getByRole("link", { name: /Aaron Zipp/ }).click();

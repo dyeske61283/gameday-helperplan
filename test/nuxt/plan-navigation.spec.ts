@@ -41,7 +41,7 @@ function routerOf(wrapper: { vm: unknown }) {
 }
 
 async function openAvatarMenu(page: { get: (selector: string) => { trigger: (event: string) => Promise<void> } }) {
-  await page.get("button[aria-label='Preferences']").trigger("click");
+  await page.get("button[aria-label*='Preferences']").trigger("click");
   await flushPromises();
 }
 
@@ -108,7 +108,7 @@ describe("persistent plan navigation", () => {
       global: { plugins: [pinia] },
     });
 
-    const avatar = page.get("button[aria-label='Preferences']");
+    const avatar = page.get("button[aria-label*='Preferences']");
     expect(avatar.text()).toBe("?");
     await openAvatarMenu(page);
     const changeItem = menuItem("Change selected person");
@@ -127,6 +127,7 @@ describe("persistent plan navigation", () => {
 
     expect(store.selectedMemberId).toBe(anna.id);
     expect(avatar.text()).toBe("AS");
+    expect(avatar.attributes("aria-label")).toContain("AS");
 
     const planA = store.plan!;
     store.createNewPlan("plan-b", "key-b", { clubName: "Other", season: "2026/2027" });
@@ -188,8 +189,8 @@ describe("persistent plan navigation", () => {
       global: { plugins: [pinia] },
     });
 
-    const avatar = page.get("button[aria-label='Preferences']");
-    expect(avatar.attributes("aria-label")).toBe("Preferences");
+    const avatar = page.get("button[aria-label*='Preferences']");
+    expect(avatar.attributes("aria-label")).toBe("? – Preferences");
     expect(avatar.text()).toBe("?");
     expect(page.findAll("button[aria-label='Toggle color mode']")).toHaveLength(0);
     expect(page.findAll("button[aria-label='Share plan link']")).toHaveLength(1);

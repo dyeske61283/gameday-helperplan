@@ -173,6 +173,7 @@
     },
     "preferences": {
       "menu": "Einstellungen",
+      "avatarMenu": "{initials} – Einstellungen",
       "language": "Sprache",
       "theme": "Darstellung",
       "themeSystem": "System",
