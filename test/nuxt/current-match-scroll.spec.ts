@@ -108,6 +108,49 @@ describe("initial scroll to current or next match", () => {
     page.unmount();
   });
 
+  it("consumes a back/forward marker when the initial page has no scroll target", async () => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward" }] as unknown as Array<PerformanceEntry>);
+    seedGamedays([TODAY, "2026-11-01"]);
+    const calls = captureScroll();
+    const first = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(calls).toEqual([]);
+    first.unmount();
+
+    seedGamedays(["2026-10-18", TODAY]);
+    const second = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(calls).toHaveLength(1);
+    second.unmount();
+  });
+
+  it("treats a document back/forward load as history navigation only once", async () => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward" }] as unknown as Array<PerformanceEntry>);
+    seedGamedays(["2026-10-18", TODAY]);
+    const calls = captureScroll();
+    const first = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(calls).toEqual([]);
+    first.unmount();
+
+    const second = await mountSuspended(SchedulePage, {
+      route: "/plans/test-plan",
+      global: { plugins: [pinia] },
+    });
+    await flushPromises();
+    expect(calls).toHaveLength(1);
+    second.unmount();
+  });
+
   it("scrolls assignments to an orphan match by its kickoff date", async () => {
     const { store, team } = seedGamedays(["2026-10-18"]);
     store.plan!.matches.orphan = {

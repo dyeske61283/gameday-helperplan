@@ -23,10 +23,11 @@ export function useInitialMatchScroll(options: InitialMatchScrollOptions) {
     if (handled || !mounted.value || !options.ready())
       return;
     handled = true;
-    if (options.enabled && !options.enabled())
+    const fromHistory = consumeHistoryNavigation(router);
+    if (fromHistory || (options.enabled && !options.enabled()))
       return;
     const date = options.targetDate();
-    if (!date || consumeHistoryNavigation(router))
+    if (!date)
       return;
     await nextTick();
     const element = options.findElement(date);
