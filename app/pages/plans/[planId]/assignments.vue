@@ -261,12 +261,10 @@ function findScrollTargetElement(date: string) {
   const entry = filteredEntries.value.find(candidate => candidate.date === date);
   if (!entry || !entriesList.value)
     return null;
-  if (entry.kind === "gameday") {
-    return [...entriesList.value.querySelectorAll("[data-gameday-id]")]
-      .find(element => element.getAttribute("data-gameday-id") === entry.gameday.id) ?? null;
-  }
-  return [...entriesList.value.querySelectorAll("[data-match-id]")]
-    .find(element => element.getAttribute("data-match-id") === entry.match.id) ?? null;
+  const attribute = entry.kind === "gameday" ? "data-gameday-id" : "data-match-id";
+  const id = entry.kind === "gameday" ? entry.gameday.id : entry.match.id;
+  return [...entriesList.value.querySelectorAll(`[${attribute}]`)]
+    .find(element => element.getAttribute(attribute) === id) ?? null;
 }
 
 useInitialMatchScroll({

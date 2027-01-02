@@ -2,6 +2,7 @@ import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toRaw } from "vue";
 import AssignmentsPage from "../../app/pages/plans/[planId]/assignments.vue";
 import SchedulePage from "../../app/pages/plans/[planId]/index.vue";
 import { usePlanStore } from "../../app/stores/plan";
@@ -232,6 +233,31 @@ describe("initial scroll to current or next match", () => {
     await flushPromises();
 
     expect(calls).toHaveLength(1);
+    page.unmount();
+  });
+
+  it.each(PAGES)("skips auto-scroll on %s after manual scrolling while plan data loads", async (_name, Page, route) => {
+    const { store } = seedGamedays(["2026-10-18", TODAY]);
+    const loadedPlan = structuredClone(toRaw(store.plan!));
+    store.plan = null;
+    let resolveLoad!: () => void;
+    vi.spyOn(store, "loadPlan").mockImplementation(() => new Promise<void>((resolve) => {
+      resolveLoad = () => {
+        store.plan = structuredClone(loadedPlan);
+        resolve();
+      };
+    }));
+    vi.spyOn(store, "watchPlan").mockImplementation(() => {});
+    const calls = captureScroll();
+    const page = await mountSuspended(Page, { route, global: { plugins: [pinia] } });
+    await flushPromises();
+    expect(page.text()).toContain("Loading plan...");
+
+    window.dispatchEvent(new Event("wheel"));
+    resolveLoad();
+    await flushPromises();
+
+    expect(calls).toEqual([]);
     page.unmount();
   });
 });
