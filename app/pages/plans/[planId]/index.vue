@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { downloadICS } from "~/composables/use-calendar-feed";
+import { useInitialMatchScroll } from "~/composables/use-initial-match-scroll";
 import { usePlanStore } from "~/stores/plan";
 import { buildCalendarLayout } from "~/utils/calendar-layout";
 import { generateMatchICal } from "~/utils/ical-export";
+import { collectMatchDateKeys, selectCurrentMatchDate } from "~/utils/schedule-scroll";
 
 const route = useRoute();
 const planStore = usePlanStore();
@@ -14,6 +16,23 @@ const planId = computed(() => String(route.params.planId));
 const calendarFeed = useCalendarFeed();
 
 const calendarLayout = computed(() => buildCalendarLayout(planStore.gamedaysList));
+const timelineList = ref<HTMLElement | null>(null);
+const scrollTargetDate = computed(() =>
+  selectCurrentMatchDate(collectMatchDateKeys(planStore.gamedaysList, planStore.matches)),
+);
+
+useInitialMatchScroll({
+  ready: () => planStore.plan?.id === planId.value && !planStore.isLoading,
+  enabled: () => viewMode.value === "timeline",
+  targetDate: () => scrollTargetDate.value,
+  findElement: (date) => {
+    const gameday = planStore.gamedaysList.find(candidate => candidate.date === date);
+    if (!gameday || !timelineList.value)
+      return null;
+    return [...timelineList.value.querySelectorAll("[id]")]
+      .find(element => element.id === `gameday-${gameday.id}`) ?? null;
+  },
+});
 
 function showTimeline(gamedayId?: string) {
   viewMode.value = "timeline";
@@ -98,7 +117,7 @@ function handleExportICal() {
       </div>
     </div>
 
-    <div v-if="viewMode === 'timeline' && planStore.gamedaysList.length > 0" class="space-y-6">
+    <div v-if="viewMode === 'timeline' && planStore.gamedaysList.length > 0" ref="timelineList" class="space-y-6">
       <div v-for="gameday in planStore.gamedaysList" :key="gameday.id" class="space-y-3">
         <GamedayCard
           :id="`gameday-${gameday.id}`"
