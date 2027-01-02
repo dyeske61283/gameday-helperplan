@@ -566,4 +566,137 @@ describe("assignments page duty management", () => {
     for (let index = 1; index <= 12; index++)
       expect(dutyRoleIds(store, `m${index}`)).toEqual(index >= 6 && index <= 11 ? ["timekeeper"] : []);
   });
+
+  /** A gameday with open and assigned duties, two matches, a duty-only gameday, and two orphan matches. */
+  function seedTimeline() {
+    const store = usePlanStore();
+    store.createNewPlan("test-plan", "AAAAAAAAAAAAAAAAAAAAAA", { clubName: "Club", season: "2026/2027" });
+    store.plan!.config.roles = [
+      { id: "timekeeper", name: "Zeitnehmer", scope: "match" },
+      { id: "hall", name: "Hall opening", scope: "gameday" },
+      { id: "catering", name: "Catering", scope: "gameday" },
+    ];
+    store.plan!.config.locations = [{ id: "hall", name: "Main hall" }];
+    const team = store.addTeam("Männer")!;
+    const member = store.addMember({ name: "Anna Schmidt", teamIds: [], skillIds: [] })!;
+    const gameday = store.createGameday({ date: "2026-10-25", locationId: "hall" });
+    const hallDuty = store.addDuty({ scope: "gameday", parentId: gameday.id }, "hall");
+    const lateMatch = store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T15:00", homeTeamId: team.id, awayTeamName: "Late Guests" });
+    const earlyMatch = store.createMatch({ gamedayId: gameday.id, time: "2026-10-25T13:00", homeTeamId: team.id, awayTeamName: "Early Guests" });
+    const earlyDuty = store.addDuty({ scope: "match", parentId: earlyMatch.id }, "timekeeper");
+    const lateDuty = store.addDuty({ scope: "match", parentId: lateMatch.id }, "timekeeper");
+    Object.assign(lateDuty, { assignedMemberId: member.id, assignmentStatus: "ASSIGNED" });
+    const dutyOnlyGameday = store.createGameday({ date: "2026-11-01", locationId: "hall" });
+    const cateringDuty = store.addDuty({ scope: "gameday", parentId: dutyOnlyGameday.id }, "catering");
+    Object.assign(cateringDuty, { assignedMemberId: member.id, assignmentStatus: "ASSIGNED" });
+    const orphanEarly = {
+      id: "orphan-early",
+      time: new Date("2026-10-20T17:00:00.000Z"),
+      homeTeamId: team.id,
+      awayTeamName: "Orphan Early",
+      slots: [],
+      updatedAt: new Date(0),
+    };
+    const orphanLate = {
+      id: "orphan-late",
+      time: new Date("2026-10-25T18:00:00.000Z"),
+      homeTeamId: team.id,
+      awayTeamName: "Orphan Late",
+      slots: [],
+      updatedAt: new Date(0),
+    };
+    store.plan!.matches[orphanEarly.id] = orphanEarly;
+    store.plan!.matches[orphanLate.id] = orphanLate;
+    vi.spyOn(store, "savePlan").mockResolvedValue(true);
+    return { store, gameday, dutyOnlyGameday, earlyMatch, lateMatch, orphanEarly, orphanLate, hallDuty, earlyDuty, lateDuty, cateringDuty };
+  }
+
+  function entryIds(page: { findAll: (selector: string) => Array<{ attributes: (name: string) => string | undefined }> }) {
+    return page.findAll("[data-gameday-id], [data-match-id]").map((element) => {
+      const gamedayId = element.attributes("data-gameday-id");
+      return gamedayId ? `gameday:${gamedayId}` : `match:${element.attributes("data-match-id")}`;
+    });
+  }
+
+  it("merges gameday duties and matches into one chronological list", async () => {
+    const { gameday, dutyOnlyGameday, earlyMatch, lateMatch, orphanEarly, orphanLate } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+
+    const entries = page.findAll("[data-gameday-id], [data-match-id]");
+    expect(new Set(entries.map(entry => entry.element.parentElement)).size).toBe(1);
+    expect(entryIds(page)).toEqual([
+      `match:${orphanEarly.id}`,
+      `gameday:${gameday.id}`,
+      `match:${earlyMatch.id}`,
+      `match:${lateMatch.id}`,
+      `match:${orphanLate.id}`,
+      `gameday:${dutyOnlyGameday.id}`,
+    ]);
+    expect(page.find("#gameday-duties-heading").exists()).toBe(false);
+    expect(page.get(`[data-gameday-id='${gameday.id}']`).text()).toContain("Gameday duties");
+    expect(page.get(`[data-gameday-id='${dutyOnlyGameday.id}']`).text()).toContain("Catering");
+
+    const orphanDate = new Date("2026-10-20T00:00:00").toLocaleDateString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    expect(page.get(`[data-match-id='${orphanEarly.id}']`).text()).toContain(orphanDate);
+  });
+
+  it("applies search and gameday-date filters to gameday duties and matches", async () => {
+    const { gameday, dutyOnlyGameday, earlyMatch, lateMatch, orphanEarly, orphanLate } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+    const search = page.get("input[placeholder='Search team or match...']");
+
+    await search.setValue("Hall opening");
+    expect(entryIds(page)).toEqual([`gameday:${gameday.id}`]);
+
+    await search.setValue("Early Guests");
+    expect(entryIds(page)).toEqual([`match:${earlyMatch.id}`]);
+
+    await search.setValue("Catering");
+    expect(entryIds(page)).toEqual([`gameday:${dutyOnlyGameday.id}`]);
+
+    await search.setValue("");
+    const dateFilter = page.get("select[aria-label='Filter by gameday']");
+    await dateFilter.setValue("2026-10-25");
+    expect(entryIds(page)).toEqual([
+      `gameday:${gameday.id}`,
+      `match:${earlyMatch.id}`,
+      `match:${lateMatch.id}`,
+      `match:${orphanLate.id}`,
+    ]);
+
+    await dateFilter.setValue("2026-10-20");
+    expect(entryIds(page)).toEqual([`match:${orphanEarly.id}`]);
+
+    await dateFilter.setValue("2026-11-01");
+    expect(entryIds(page)).toEqual([`gameday:${dutyOnlyGameday.id}`]);
+  });
+
+  it("applies the unassigned filter to open gameday duties and open match slots", async () => {
+    const { gameday, dutyOnlyGameday, earlyMatch, lateMatch, orphanEarly, orphanLate } = seedTimeline();
+    const page = await mountSuspended(AssignmentsPage, {
+      route: "/plans/test-plan/assignments",
+      global: { plugins: [pinia] },
+    });
+
+    await page.get("#filter-unassigned").trigger("click");
+    await flushPromises();
+    expect(entryIds(page)).toEqual([
+      `gameday:${gameday.id}`,
+      `match:${earlyMatch.id}`,
+    ]);
+    expect(page.find(`[data-gameday-id='${dutyOnlyGameday.id}']`).exists()).toBe(false);
+    expect(page.find(`[data-match-id='${lateMatch.id}']`).exists()).toBe(false);
+    expect(page.find(`[data-match-id='${orphanEarly.id}']`).exists()).toBe(false);
+    expect(page.find(`[data-match-id='${orphanLate.id}']`).exists()).toBe(false);
+  });
 });
