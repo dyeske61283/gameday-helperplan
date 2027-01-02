@@ -1,25 +1,29 @@
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toRaw } from "vue";
+import { ref, toRaw } from "vue";
 import legacyPlan from "../../test/fixtures/legacy-plan-v1.json";
 import { CURRENT_SCHEMA_VERSION, NewPlanMetadataSchema } from "../utils/plan-types";
 import { usePlanStore } from "./plan.ts";
 
+const cryptoMocks = vi.hoisted(() => ({
+  encryptData: vi.fn(async (data: string) => data),
+  decryptBlob: vi.fn(async (blob: string) => blob),
+  generateKey: vi.fn(),
+}));
+
 // Mock dependencies
 vi.mock("../composables/use-crypto", () => ({
   useEncryption: () => ({
-    encryptData: vi.fn(async (data: string) => data),
-    generateKey: vi.fn(),
+    encryptData: cryptoMocks.encryptData,
+    generateKey: cryptoMocks.generateKey,
   }),
   useDecryption: () => ({
-    decryptBlob: vi.fn(async (blob: string) => blob),
+    decryptBlob: cryptoMocks.decryptBlob,
   }),
 }));
 
 vi.mock("@vueuse/core", () => ({
-  useLocalStorage: (_: string, defaultValue: any) => ({
-    value: defaultValue,
-  }),
+  useLocalStorage: (_: string, defaultValue: any) => ref(defaultValue),
 }));
 
 describe("usePlanStore", () => {
@@ -169,6 +173,55 @@ describe("usePlanStore", () => {
     expect(store.plan?.id).toBe(planBId);
     expect(store.plan?.club.name).toBe("Beta Club");
     expect(store.key).toBe("key-b");
+    expect(store.isLoading).toBe(false);
+    expect(store.error).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the newer plan when an earlier load finishes decrypting last", async () => {
+    const store = usePlanStore();
+    const planAId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const planBId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const makePlan = (id: string, clubName: string) => ({
+      ...structuredClone(legacyPlan),
+      id,
+      club: { ...legacyPlan.club, name: clubName },
+    });
+    let markADecryptStarted!: () => void;
+    const aDecryptStarted = new Promise<void>((resolve) => {
+      markADecryptStarted = resolve;
+    });
+    let releaseADecrypt!: () => void;
+    const aDecryptGate = new Promise<void>((resolve) => {
+      releaseADecrypt = resolve;
+    });
+    cryptoMocks.decryptBlob.mockImplementationOnce(async () => {
+      markADecryptStarted();
+      await aDecryptGate;
+      return JSON.stringify(makePlan(planAId, "Alpha Club"));
+    });
+    vi.stubGlobal("$fetch", vi.fn(async (url: string) => url.endsWith(planAId)
+      ? { blob: "encrypted-a", revision: 1 }
+      : { blob: JSON.stringify(makePlan(planBId, "Beta Club")), revision: 2 }));
+
+    const loadA = store.loadPlan(planAId, "key-a");
+    await aDecryptStarted;
+    const loadB = store.loadPlan(planBId, "key-b");
+    await loadB;
+    expect(store.plan?.id).toBe(planBId);
+    expect(store.plan?.club.name).toBe("Beta Club");
+    expect(store.key).toBe("key-b");
+    expect(store.resumeState).toEqual({ id: planBId, key: "key-b" });
+    expect(store.isLoading).toBe(false);
+    expect(store.error).toBeNull();
+
+    releaseADecrypt();
+    await loadA;
+
+    expect(store.plan?.id).toBe(planBId);
+    expect(store.plan?.club.name).toBe("Beta Club");
+    expect(store.key).toBe("key-b");
+    expect(store.resumeState).toEqual({ id: planBId, key: "key-b" });
     expect(store.isLoading).toBe(false);
     expect(store.error).toBeNull();
     vi.unstubAllGlobals();

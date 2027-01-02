@@ -112,7 +112,7 @@ back/forward navigation, direct shared match links, member selection and
 claiming through cockpit reload, team/member create and edit, guest-to-member
 assignment updates, keyboard-only assignment selection, plan-context links, and
 recoverable load failure. The member-selection dialog is audited in light and
-dark mode. It expects all 14 browser tests to pass.
+dark mode.
 
 Run the full browser project with `pnpm test:e2e`, the complete suite with
 `pnpm test`, and accessibility checks with `pnpm test:a11y`. The CI workflow

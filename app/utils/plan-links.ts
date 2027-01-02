@@ -1,4 +1,5 @@
 export function createPlanLink(planId: string, key: string, pathname = `/plans/${planId}`) {
+  // The localhost base only parses the relative path/query and is discarded from the result.
   const link = new URL(pathname, "http://localhost");
   link.hash = `key=${key}`;
   return `${link.pathname}${link.search}${link.hash}`;
