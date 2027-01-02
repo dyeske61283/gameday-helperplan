@@ -95,6 +95,7 @@ export const usePlanStore = defineStore("plan", () => {
   const savingPlanRevision = ref<number | null>(null);
   const eventSource = ref<EventSource | null>(null);
   let completionTimer: ReturnType<typeof setInterval> | undefined;
+  let latestLoadRequest = 0;
 
   const resumeState = skipHydrate(useLocalStorage<{ id: string; key: string } | null>(PLAN_RESUME_KEY, null, {
     serializer: {
@@ -166,18 +167,29 @@ export const usePlanStore = defineStore("plan", () => {
   }
 
   async function loadPlan(id: string, decryptionKey: string) {
+    const request = ++latestLoadRequest;
     isLoading.value = true;
     error.value = null;
     key.value = decryptionKey;
+    if (plan.value?.id !== id) {
+      plan.value = null;
+      baselinePlan.value = null;
+      storageRevision.value = 0;
+      clearPendingUpdate();
+    }
 
     try {
       const response = await $fetch<{ blob: string; revision?: number }>(`/api/${id}`);
+      if (request !== latestLoadRequest)
+        return;
 
       if (!response.blob) {
         throw new Error("No plan data found");
       }
 
       const decryptedData = await decryptBlob(response.blob, decryptionKey);
+      if (request !== latestLoadRequest)
+        return;
       const loadedPlan = parseSeasonPlan(JSON.parse(decryptedData));
 
       plan.value = loadedPlan;
@@ -187,12 +199,15 @@ export const usePlanStore = defineStore("plan", () => {
       resumeState.value = { id, key: decryptionKey };
     }
     catch (err: unknown) {
+      if (request !== latestLoadRequest)
+        return;
       if (err instanceof Error)
         error.value = err.message || "ui.loadPlanFailed";
       console.error("Error loading plan:", err);
     }
     finally {
-      isLoading.value = false;
+      if (request === latestLoadRequest)
+        isLoading.value = false;
     }
   }
 

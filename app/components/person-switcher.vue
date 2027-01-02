@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { copyToClipboard } from "~/utils/clipboard";
-import { createPlanLink } from "~/utils/plan-links";
+import { createShareLink } from "~/utils/plan-links";
 
 const planStore = usePlanStore();
 const route = useRoute();
@@ -17,7 +17,7 @@ const avatarText = computed(() => {
   return initials || "?";
 });
 const planId = computed(() => planStore.plan?.id ?? (typeof route.params.planId === "string" ? route.params.planId : ""));
-const shareUrl = computed(() => planId.value && planStore.key ? createPlanLink(planId.value, planStore.key) : "");
+const shareUrl = computed(() => planId.value && planStore.key ? createShareLink(planId.value, planStore.key) : "");
 
 const isChooserOpen = ref(false);
 

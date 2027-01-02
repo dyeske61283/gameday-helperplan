@@ -155,7 +155,7 @@ describe("plan-scoped routing", async () => {
     expect(planId).toBeTruthy();
     expect(matchUrl.hash).toBe(seededPlanHash);
     await matchLink.click();
-    expect(new URL(page.url()).pathname).toMatch(/^\/plans\/[^/]+\/matches\/[^/]+$/);
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/plans\/[^/]+\/matches\/[^/]+$/);
     const allFixturesLink = page.getByRole("link", { name: /All fixtures/ });
     const allFixturesUrl = new URL(await allFixturesLink.getAttribute("href")!, page.url());
     expect(allFixturesUrl.pathname).toBe(`/plans/${planId}`);
@@ -201,6 +201,99 @@ describe("plan-scoped routing", async () => {
     const backToFixtures = new URL(await backToFixturesLink.getAttribute("href")!, page.url());
     expect(backToFixtures.pathname).toBe(`/plans/${planId}`);
     expect(backToFixtures.hash).toBe(seededPlanHash);
+    await page.close();
+  }, 90000);
+
+  it("loads cold links and reloads with loading state, then keeps plan navigation client-side without loading flicker", async () => {
+    const page = await createPage();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
+    let documentRequests = 0;
+    page.on("request", (request) => {
+      if (request.resourceType() === "document")
+        documentRequests++;
+    });
+    let gateNextGet = true;
+    let releaseApi!: () => void;
+    let apiGate = new Promise<void>((resolve) => {
+      releaseApi = resolve;
+    });
+    await page.route(`**/api/${seededPlanId}`, async (route) => {
+      const request = route.request();
+      const isEventStream = request.headers().accept?.includes("text/event-stream");
+      if (request.method() === "GET" && !isEventStream && gateNextGet) {
+        gateNextGet = false;
+        await apiGate;
+      }
+      await route.continue();
+    });
+
+    const target = seededPlanUrl.startsWith("http") ? seededPlanUrl : testUrl(seededPlanUrl);
+    const coldNavigation = page.goto(target, { waitUntil: "domcontentloaded" });
+    await page.getByText("Loading plan...", { exact: true }).waitFor();
+    expect(await page.getByText("This plan is unavailable.", { exact: true }).count()).toBe(0);
+    releaseApi();
+    await coldNavigation;
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
+    expect(documentRequests).toBe(1);
+
+    gateNextGet = true;
+    apiGate = new Promise<void>((resolve) => {
+      releaseApi = resolve;
+    });
+    const reloadNavigation = page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("Loading plan...", { exact: true }).waitFor();
+    expect(await page.getByText("This plan is unavailable.", { exact: true }).count()).toBe(0);
+    releaseApi();
+    await reloadNavigation;
+    await page.getByRole("navigation", { name: "Plan navigation" }).waitFor();
+    expect(documentRequests).toBe(2);
+
+    documentRequests = 0;
+    await page.evaluate(() => {
+      const state = window as unknown as { __planNavMarker?: string; __planFlicker?: string[] };
+      state.__planNavMarker = "same-document";
+      state.__planFlicker = [];
+      let last = "";
+      const sample = () => {
+        const text = document.body?.textContent ?? "";
+        const bad = /Loading plan\.\.\.|This plan is unavailable\./.test(text) ? "loading-or-unavailable" : "";
+        if (bad !== last) {
+          last = bad;
+          state.__planFlicker!.push(bad);
+        }
+      };
+      new MutationObserver(sample).observe(document, { subtree: true, childList: true, characterData: true });
+      const loop = () => {
+        sample();
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    });
+
+    const planNav = page.getByRole("navigation", { name: "Plan navigation" });
+    await planNav.getByRole("link", { name: "Helper cockpit" }).click();
+    await page.getByRole("button", { name: "Change selected person" }).waitFor();
+    expect(new URL(page.url()).pathname).toBe(`/plans/${seededPlanId}/cockpit`);
+    expect(new URL(page.url()).hash).toBe(seededPlanHash);
+
+    await planNav.getByRole("link", { name: "Organizer control panel" }).click();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
+    await planNav.getByRole("link", { name: "Club fixtures" }).click();
+    await page.getByText("Season fixtures, helper schedules, and real-time duty tracking.").waitFor();
+
+    await page.goBack();
+    await page.getByRole("heading", { name: "Organizer control panel" }).waitFor();
+    await page.goForward();
+    await page.getByText("Season fixtures, helper schedules, and real-time duty tracking.").waitFor();
+
+    const state = await page.evaluate(() => {
+      const recorded = window as unknown as { __planNavMarker?: string; __planFlicker?: string[] };
+      return { marker: recorded.__planNavMarker, flicker: recorded.__planFlicker };
+    });
+    expect(state.marker).toBe("same-document");
+    expect(state.flicker).toEqual([]);
+    expect(documentRequests).toBe(0);
     await page.close();
   }, 90000);
 
