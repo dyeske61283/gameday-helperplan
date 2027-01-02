@@ -14,7 +14,6 @@ const props = defineProps<{
   planId: string;
   planKey?: string | null;
 }>();
-const emit = defineEmits<{ createMatch: [] }>();
 const { t } = useI18n();
 
 const gamedayMatches = computed<Match[]>(() => {
@@ -132,9 +131,6 @@ function matchLink(matchId: string) {
         <UBadge variant="soft" color="primary" size="md">
           {{ gamedayMatches.length }} {{ gamedayMatches.length === 1 ? t("dashboard.match") : t("dashboard.matches") }}
         </UBadge>
-        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="emit('createMatch')">
-          {{ t("ui.schedule.createMatch") }}
-        </UButton>
       </div>
     </div>
 
@@ -174,15 +170,19 @@ function matchLink(matchId: string) {
       >
         <!-- Match Meta & Teams -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <NuxtLink :to="matchLink(match.id)" class="flex items-center gap-3 hover:text-primary">
+          <NuxtLink
+            :to="matchLink(match.id)"
+            class="group flex items-center gap-3 rounded-lg underline decoration-primary/50 decoration-2 underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
             <div class="px-2.5 py-1 rounded-md bg-primary/10 text-primary font-mono font-bold text-sm">
               {{ formatMatchTime(match.time) }}
             </div>
-            <div class="font-bold text-on-surface">
+            <div class="font-bold text-on-surface group-hover:text-primary">
               <span>{{ teams[match.homeTeamId]?.name || match.homeTeamId }}</span>
-              <span class="mx-2 text-on-surface-muted font-normal">{{ $t("ui.common.versus") }}</span>
+              <span class="mx-2 text-on-surface-muted font-normal no-underline">{{ $t("ui.common.versus") }}</span>
               <span class="text-neutral-600 dark:text-neutral-300">{{ match.awayTeamName }}</span>
             </div>
+            <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-primary" aria-hidden="true" />
           </NuxtLink>
 
           <!-- Helper Team Pill -->

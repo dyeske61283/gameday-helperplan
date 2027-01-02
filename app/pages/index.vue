@@ -10,8 +10,7 @@ const hasResume = computed(() => !!planStore.resumeState?.id && !!planStore.resu
 <template>
   <div class="min-h-screen flex flex-col bg-surface">
     <header class="flex items-center justify-end gap-2 p-4">
-      <LanguageSwitcher />
-      <UColorModeButton />
+      <PersonSwitcher />
     </header>
     <main class="flex flex-1 items-center justify-center p-6">
       <div class="w-full max-w-lg space-y-6 text-center">

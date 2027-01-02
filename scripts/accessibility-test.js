@@ -31,6 +31,7 @@ async function runAudit(page, name) {
   const results = await new AxeBuilder({ page })
     .exclude(".nuxt-devtools-panel-content")
     .exclude("nuxt-devtools-frame")
+    .exclude("devframes-onboard")
     .analyze();
 
   const violations = results.violations;
@@ -202,6 +203,7 @@ function buildPlanRoutes(seededPlanUrl) {
     matchId,
     routes: [
       seeded.href,
+      planPath("/organizer"),
       planPath("/assignments"),
       planPath("/teams"),
       planPath("/cockpit"),

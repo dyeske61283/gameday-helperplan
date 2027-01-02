@@ -152,6 +152,57 @@
     "needed": "Gesucht"
   },
   "ui": {
+    "planNav": {
+      "label": "Plan-Navigation",
+      "fixtures": "Vereinsspiele",
+      "cockpit": "Helfer-Cockpit",
+      "organizer": "Organisator-Steuerung"
+    },
+    "switcher": {
+      "selectedPerson": "Ausgewählte Person",
+      "selectPerson": "Person auswählen",
+      "noPersonSelected": "Keine Person ausgewählt",
+      "changePerson": "Ausgewählte Person ändern",
+      "chooserSearch": "Personen suchen",
+      "chooserTeamFilter": "Nach Team filtern",
+      "chooserList": "Personen",
+      "allTeams": "Alle Teams",
+      "noTeam": "Kein Team",
+      "noMatchingPeople": "Keine passenden Personen.",
+      "confirmSelection": "Auswahl bestätigen"
+    },
+    "preferences": {
+      "menu": "Einstellungen",
+      "avatarMenu": "{initials} – Einstellungen",
+      "language": "Sprache",
+      "theme": "Darstellung",
+      "themeSystem": "System",
+      "themeLight": "Hell",
+      "themeDark": "Dunkel"
+    },
+    "search": {
+      "label": "Spiele und Personen suchen",
+      "placeholder": "Spiele und Personen suchen",
+      "fixtures": "Spiele",
+      "people": "Personen",
+      "noResults": "Keine passenden Spiele oder Personen."
+    },
+    "organizer": {
+      "title": "Organisator-Steuerung",
+      "description": "Zuweisungen, Einsatzbereitschaft, Teams und Planeinrichtung verwalten.",
+      "readiness": "Einsatzbereitschaft",
+      "openDuties": "Offene Aufgaben",
+      "assignedDuties": "Zugewiesene Aufgaben",
+      "fixtures": "Spiele",
+      "manageAssignments": "Zuweisungen verwalten",
+      "noGamedays": "Noch keine Spieltage. Erstellen Sie den ersten Spieltag, um den Spielplan aufzubauen.",
+      "backToOrganizer": "Zurück zur Organisator-Steuerung"
+    },
+    "dutyLinks": {
+      "helperCockpit": "Helfer-Cockpit",
+      "editAssignment": "Organisator-Zuweisung",
+      "fixtureDetails": "Spieldetails"
+    },
     "error": {
       "notFound": "Seite nicht gefunden",
       "notFoundDescription": "Die angeforderte Seite existiert nicht oder wurde verschoben.",
@@ -280,7 +331,8 @@
       "clearFilters": "Filter löschen",
       "saveChanges": "Änderungen speichern",
       "remove": "Entfernen",
-      "members": "Mitglieder"
+      "members": "Mitglieder",
+      "sharePlanLink": "Plan-Link teilen"
     },
     "home": {
       "openPlan": "Helperplan öffnen",
@@ -486,7 +538,10 @@
       "myDuties": "Meine Aufgaben",
       "yourClaimedHelperDuties": "Ihre übernommenen Helferaufgaben.",
       "selectAMemberFromAMatchToSeePersonalDuties": "Wählen Sie in einem Spiel ein Mitglied aus, um persönliche Aufgaben zu sehen.",
-      "youHaveNoPersonalDuties": "Sie haben keine persönlichen Aufgaben."
+      "youHaveNoPersonalDuties": "Sie haben keine persönlichen Aufgaben.",
+      "personCockpit": "Cockpit von {name}",
+      "selectedPersonCue": "Ausgewählte Person: {name}",
+      "claimedHelperDuties": "Übernommene Helferaufgaben."
     },
     "calendarFeeds": {
       "downloadMatches": "Spiele herunterladen (.ics)",

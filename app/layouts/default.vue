@@ -3,8 +3,11 @@ import type { UnsavedPlanChoice } from "../utils/unsaved-plan";
 import { resolveUnsavedPlanChoice } from "../utils/unsaved-plan";
 
 const planStore = usePlanStore();
+const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const planId = computed(() => typeof route.params.planId === "string" ? route.params.planId : "");
+const showPlanChrome = computed(() => Boolean(planId.value && planStore.plan?.id === planId.value));
 const isNavigationPromptOpen = ref(false);
 let pendingDecision: { promise: Promise<UnsavedPlanChoice>; resolve: (choice: UnsavedPlanChoice) => void } | undefined;
 let removeNavigationGuard: (() => void) | undefined;
@@ -60,12 +63,22 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="min-h-screen overflow-x-hidden flex flex-col">
-    <UHeader :title="$t('ui.brand')" :toggle="false">
-      <template #right>
-        <LanguageSwitcher />
-        <UColorModeButton />
-      </template>
-    </UHeader>
+    <header class="sticky top-0 z-30 border-b border-neutral-200 bg-default/95 backdrop-blur dark:border-neutral-800">
+      <UContainer class="flex flex-col gap-2 py-2">
+        <div class="flex items-center justify-between gap-3">
+          <NuxtLink to="/" class="rounded-md text-base font-bold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            {{ $t("ui.brand") }}
+          </NuxtLink>
+          <div class="flex min-w-0 items-center justify-end gap-2">
+            <PersonSwitcher />
+          </div>
+        </div>
+        <div v-if="showPlanChrome" class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <PlanNav :plan-id="planId" :plan-key="planStore.key" />
+          <PlanSearch :plan-id="planId" :plan-key="planStore.key" class="sm:max-w-xs" />
+        </div>
+      </UContainer>
+    </header>
     <section v-if="planStore.pendingUpdate" aria-labelledby="plan-conflict-title" class="mx-auto mt-4 flex w-full max-w-5xl flex-col gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 sm:flex-row sm:items-center sm:justify-between">
       <p id="plan-conflict-title" role="alert" aria-live="assertive">
         {{ $t("ui.concurrentPlanChanges", { count: planStore.mergeConflicts.length }) }}

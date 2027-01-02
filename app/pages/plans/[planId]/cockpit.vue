@@ -9,58 +9,88 @@ const planStore = usePlanStore();
 const { t } = useI18n();
 const planError = computed(() => planStore.error?.startsWith("ui.") ? t(planStore.error) : planStore.error);
 const calendarFeed = useCalendarFeed();
-watch(() => planStore.selectedMemberId, () => calendarFeed.clear());
 usePlanInit();
+
+const viewedMemberId = computed(() => {
+  const memberId = typeof route.query.member === "string" ? route.query.member : "";
+  if (memberId && planStore.members[memberId])
+    return memberId;
+  return planStore.selectedMemberId;
+});
+const viewedMember = computed(() => viewedMemberId.value ? planStore.members[viewedMemberId.value] : undefined);
+const selectedMember = computed(() => planStore.selectedMemberId ? planStore.members[planStore.selectedMemberId] : undefined);
+const isViewingOther = computed(() => Boolean(viewedMemberId.value && viewedMemberId.value !== planStore.selectedMemberId));
+const isChooserOpen = ref(false);
+function confirmSelectedPerson(memberId: string | null) {
+  planStore.selectedMemberId = memberId;
+}
+watch(viewedMemberId, () => calendarFeed.clear());
 function planLink(path = "") {
   const planId = String(route.params.planId);
   const pathname = `/plans/${planId}${path}`;
-  return createPlanLink(planId, planStore.key!, pathname);
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
+}
+function assignmentLink(scope: "match" | "gameday", parentId: string, dutyId: string) {
+  const planId = String(route.params.planId);
+  const params = new URLSearchParams({ [scope]: parentId, duty: dutyId });
+  const pathname = `/plans/${planId}/assignments?${params.toString()}`;
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
 }
 function downloadDuties() {
-  if (!planStore.plan || !planStore.selectedMemberId)
+  if (!planStore.plan || !viewedMemberId.value)
     return;
-  const member = planStore.members[planStore.selectedMemberId];
-  downloadICS(generateMemberICal(planStore.plan, planStore.selectedMemberId, window.location.href), `duties-${member?.name.replace(/\s+/g, "-") || "member"}.ics`);
+  const member = planStore.members[viewedMemberId.value];
+  downloadICS(generateMemberICal(planStore.plan, viewedMemberId.value, window.location.href), `duties-${member?.name.replace(/\s+/g, "-") || "member"}.ics`);
 }
 const duties = computed(() => {
-  if (!planStore.selectedMemberId)
+  if (!viewedMemberId.value)
     return [];
   const matchDuties = Object.values(planStore.matches).flatMap(match => match.slots
-    .filter(slot => slot.assignedMemberId === planStore.selectedMemberId)
+    .filter(slot => slot.assignedMemberId === viewedMemberId.value)
     .map(slot => ({ match, slot, gameday: undefined })));
   const gamedayDuties = Object.values(planStore.gamedays).flatMap(gameday => gameday.slots
-    .filter(slot => slot.assignedMemberId === planStore.selectedMemberId)
+    .filter(slot => slot.assignedMemberId === viewedMemberId.value)
     .map(slot => ({ match: undefined, slot, gameday })));
   return [...matchDuties, ...gamedayDuties];
 });
 </script>
 
 <template>
-  <UContainer class="py-8 max-w-3xl space-y-6">
+  <UContainer v-if="planStore.isLoading && (!planStore.plan || planStore.plan.id !== String(route.params.planId))" class="py-16 text-center">
+    {{ $t("ui.schedule.loadingPlan") }}
+  </UContainer>
+  <UContainer v-else class="py-8 max-w-3xl space-y-6">
     <header>
       <h1 class="text-3xl font-bold">
-        {{ $t("ui.cockpit.myDuties") }}
-      </h1><p class="text-on-surface-variant">
-        {{ $t("ui.cockpit.yourClaimedHelperDuties") }}
+        {{ viewedMember ? $t("ui.cockpit.personCockpit", { name: viewedMember.name }) : $t("ui.cockpit.myDuties") }}
+      </h1>
+      <p class="text-on-surface-variant">
+        {{ isViewingOther ? $t("ui.cockpit.claimedHelperDuties") : $t("ui.cockpit.yourClaimedHelperDuties") }}
+      </p>
+      <p v-if="isViewingOther" class="mt-2 text-sm text-on-surface-muted">
+        {{ $t("ui.cockpit.selectedPersonCue", { name: selectedMember?.name ?? $t("ui.switcher.noPersonSelected") }) }}
       </p>
     </header>
-    <label class="block space-y-2">
-      <span class="font-semibold">{{ $t("ui.memberProfile") }}</span>
-      <select v-model="planStore.selectedMemberId" class="w-full rounded-lg border p-2" :aria-label="$t('ui.memberProfile')">
-        <option :value="null">
-          {{ $t("ui.match.selectAMember") }}
-        </option>
-        <option v-for="member in planStore.membersList" :key="member.id" :value="member.id">
-          {{ member.name }}
-        </option>
-      </select>
-    </label>
-    <section v-if="planStore.selectedMemberId && planStore.key" class="space-y-3">
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+      <div class="min-w-0 space-y-0.5">
+        <p class="text-sm font-semibold">
+          {{ $t("ui.memberProfile") }}
+        </p>
+        <p class="truncate text-sm text-on-surface-muted">
+          {{ selectedMember?.name ?? $t("ui.switcher.noPersonSelected") }}
+        </p>
+      </div>
+      <UButton icon="i-lucide-user-round-cog" variant="outline" size="sm" class="rounded-full" @click="isChooserOpen = true">
+        {{ $t("ui.switcher.changePerson") }}
+      </UButton>
+    </section>
+    <PersonChooser v-model:open="isChooserOpen" @confirm="confirmSelectedPerson" />
+    <section v-if="viewedMemberId && planStore.key" class="space-y-3">
       <div class="flex flex-wrap gap-2">
         <UButton icon="i-lucide-calendar-arrow-down" variant="outline" @click="downloadDuties">
           {{ $t("ui.calendarFeeds.downloadMyDuties") }}
         </UButton>
-        <UButton icon="i-lucide-calendar-plus" variant="outline" @click="calendarFeed.create(String(route.params.planId), planStore.key, 'member-duties', planStore.selectedMemberId)">
+        <UButton icon="i-lucide-calendar-plus" variant="outline" @click="calendarFeed.create(String(route.params.planId), planStore.key, 'member-duties', viewedMemberId)">
           {{ $t("ui.calendarFeeds.createSubscription") }}
         </UButton>
       </div>
@@ -75,21 +105,44 @@ const duties = computed(() => {
         {{ $t("ui.schedule.returnStart") }}
       </UButton>
     </div>
-    <div v-else-if="!planStore.selectedMemberId" class="rounded-xl border border-dashed p-8 text-center">
+    <div v-else-if="!viewedMemberId" class="rounded-xl border border-dashed p-8 text-center">
       {{ $t("ui.cockpit.selectAMemberFromAMatchToSeePersonalDuties") }}
     </div>
     <div v-else-if="!duties.length" class="rounded-xl border border-dashed p-8 text-center">
       {{ $t("ui.cockpit.youHaveNoPersonalDuties") }}
     </div>
     <div v-else class="space-y-3">
-      <NuxtLink v-for="{ match, slot, gameday } in duties" :key="slot.id" :to="match ? planLink(`/matches/${match.id}`) : planLink()" class="block rounded-xl border p-4 hover:border-primary">
-        <p class="font-semibold">
-          {{ planStore.roles.find(role => role.id === slot.roleId)?.name || slot.roleId }}
-        </p>
-        <p class="text-sm text-on-surface-muted">
-          {{ match ? $t("ui.matchVersus", { home: planStore.teams[match.homeTeamId]?.name || match.homeTeamId, away: match.awayTeamName }) : $t("ui.gamedayDuty", { date: gameday?.date }) }}
-        </p>
-      </NuxtLink>
+      <article v-for="{ match, slot, gameday } in duties" :key="slot.id" class="space-y-3 rounded-xl border p-4">
+        <div>
+          <p class="font-semibold">
+            {{ planStore.roles.find(role => role.id === slot.roleId)?.name || slot.roleId }}
+          </p>
+          <p class="text-sm text-on-surface-muted">
+            {{ match ? $t("ui.matchVersus", { home: planStore.teams[match.homeTeamId]?.name || match.homeTeamId, away: match.awayTeamName }) : $t("ui.gamedayDuty", { date: gameday?.date }) }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <NuxtLink
+            v-if="match"
+            :to="planLink(`/matches/${match.id}`)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.fixtureDetails") }}
+          </NuxtLink>
+          <NuxtLink
+            :to="planLink(`/cockpit${viewedMemberId ? `?member=${encodeURIComponent(viewedMemberId)}` : ''}`)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.helperCockpit") }}
+          </NuxtLink>
+          <NuxtLink
+            :to="assignmentLink(match ? 'match' : 'gameday', match ? match.id : gameday!.id, slot.id)"
+            class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {{ $t("ui.dutyLinks.editAssignment") }}
+          </NuxtLink>
+        </div>
+      </article>
     </div>
   </UContainer>
 </template>

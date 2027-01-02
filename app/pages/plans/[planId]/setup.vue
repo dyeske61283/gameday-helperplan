@@ -14,6 +14,9 @@ usePlanInit();
 
 const planLink = computed(() => planStore.key ? `/plans/${route.params.planId}#key=${planStore.key}` : `/plans/${route.params.planId}${route.hash}`);
 const scheduleLink = computed(() => planLink.value);
+const organizerLink = computed(() => planStore.key
+  ? createPlanLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/organizer`)
+  : `/plans/${route.params.planId}/organizer${route.hash}`);
 const shareUrl = computed(() => planStore.key ? createPlanLink(String(route.params.planId), planStore.key, `/plans/${route.params.planId}/setup`) : "");
 const clubName = ref("");
 const season = ref("");
@@ -177,7 +180,7 @@ useHead({ title: t("ui.editPlan") });
 
 <template>
   <UContainer class="max-w-4xl space-y-8 py-8">
-    <div v-if="planStore.isLoading && !planStore.plan" class="py-16 text-center">
+    <div v-if="planStore.isLoading && (!planStore.plan || planStore.plan.id !== String(route.params.planId))" class="py-16 text-center">
       {{ $t("ui.schedule.loadingPlan") }}
     </div>
     <div v-else-if="planStore.error && !planStore.plan" class="mx-auto max-w-xl space-y-4 py-16 text-center">
@@ -210,7 +213,10 @@ useHead({ title: t("ui.editPlan") });
             {{ $t("ui.planSetup.changesAreEncryptedAndSharedWithEveryoneUsingThisLink") }}
           </p>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <UButton :to="organizerLink" icon="i-lucide-arrow-left" variant="ghost">
+            {{ $t("ui.organizer.backToOrganizer") }}
+          </UButton>
           <UButton :to="scheduleLink" variant="outline">
             {{ $t("ui.planSetup.viewSchedule") }}
           </UButton>

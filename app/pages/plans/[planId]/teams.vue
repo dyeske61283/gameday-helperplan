@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { usePlanStore } from "~/stores/plan";
+import { createPlanLink } from "~/utils/plan-links";
 
+const route = useRoute();
 const planStore = usePlanStore();
 const { t } = useI18n();
+const organizerLink = computed(() => {
+  const planId = String(route.params.planId);
+  const pathname = `/plans/${planId}/organizer`;
+  return planStore.key ? createPlanLink(planId, planStore.key, pathname) : `${pathname}${route.hash}`;
+});
 const planError = computed(() => planStore.error?.startsWith("ui.") ? t(planStore.error) : planStore.error);
 
 usePlanInit();
@@ -210,11 +217,17 @@ async function deleteTeam(teamId: string) {
 </script>
 
 <template>
-  <UContainer class="py-12 max-w-4xl">
+  <UContainer v-if="planStore.isLoading && (!planStore.plan || planStore.plan.id !== String(route.params.planId))" class="py-16 text-center">
+    {{ $t("ui.schedule.loadingPlan") }}
+  </UContainer>
+  <UContainer v-else class="py-12 max-w-4xl">
     <div class="space-y-8">
       <!-- Title & Actions Header -->
-      <div class="flex flex-col sm:flex-row justify-between items-center gap-4">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
+          <UButton :to="organizerLink" icon="i-lucide-arrow-left" variant="ghost" size="sm" class="mb-1 -ml-3 rounded-full">
+            {{ $t("ui.organizer.backToOrganizer") }}
+          </UButton>
           <h1 class="text-4xl font-bold tracking-tight text-on-surface">
             {{ $t("ui.setup.teams") }}
           </h1>

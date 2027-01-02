@@ -1,99 +1,19 @@
 <script setup lang="ts">
-import type { Match, SeasonPlan } from "~/utils/plan-types";
-import { toRaw } from "vue";
 import { downloadICS } from "~/composables/use-calendar-feed";
 import { usePlanStore } from "~/stores/plan";
 import { buildCalendarLayout } from "~/utils/calendar-layout";
-import { copyToClipboard } from "~/utils/clipboard";
 import { generateMatchICal } from "~/utils/ical-export";
-import { createPlanLink } from "~/utils/plan-links";
 
 const route = useRoute();
 const planStore = usePlanStore();
-const { t } = useI18n();
-const searchQuery = ref("");
 const viewMode = ref<"timeline" | "calendar">("timeline");
-const creatingGameday = ref(false);
-const gamedayDate = ref("");
-const gamedayLocationId = ref("");
-const gamedayOpeningTime = ref("");
-const gamedayClosingTime = ref("");
-const gamedayNotes = ref("");
-const gamedayError = ref("");
-const creatingMatchFor = ref<string | null>(null);
-const matchTime = ref("");
-const matchHomeTeamId = ref("");
-const matchAwayTeamName = ref("");
-const matchHelperTeamId = ref("");
-const matchRoleIds = ref<string[]>([]);
-const matchError = ref("");
 
 usePlanInit();
 
 const planId = computed(() => String(route.params.planId));
-const shareUrl = computed(() => planStore.key ? createPlanLink(planId.value, planStore.key) : "");
-const shareState = ref<"idle" | "copied" | "failed">("idle");
 const calendarFeed = useCalendarFeed();
-const matchedMember = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-  return query ? planStore.membersList.find(member => member.name.toLowerCase().includes(query)) ?? null : null;
-});
 
-function planLink(path = "") {
-  const pathname = `/plans/${planId.value}${path}`;
-  return planStore.key ? createPlanLink(planId.value, planStore.key, pathname) : `${pathname}${route.hash}`;
-}
-
-async function copyShareUrl() {
-  if (!shareUrl.value)
-    return;
-  try {
-    shareState.value = await copyToClipboard(shareUrl.value) ? "copied" : "failed";
-  }
-  catch { shareState.value = "failed"; }
-}
-
-// Filtered Gamedays
-const filteredGamedays = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-  if (!query) {
-    return planStore.gamedaysList;
-  }
-
-  return planStore.gamedaysList.filter((gameday) => {
-    const matches = gameday.matchIds
-      .map(id => planStore.matches[id])
-      .filter((m): m is Match => !!m);
-
-    if (!query)
-      return true;
-
-    // Search query match in gameday date or location
-    if (gameday.date.toLowerCase().includes(query))
-      return true;
-
-    // Match in team names or helper names
-    return matches.some((match) => {
-      const homeTeam = planStore.teams[match.homeTeamId]?.name?.toLowerCase() || "";
-      const awayTeam = match.awayTeamName.toLowerCase();
-      const helperTeam = planStore.teams[match.helperTeamId || ""]?.name?.toLowerCase() || "";
-
-      if (homeTeam.includes(query) || awayTeam.includes(query) || helperTeam.includes(query)) {
-        return true;
-      }
-
-      // Check slot assigned members
-      return match.slots.some((slot) => {
-        const memberName = slot.assignedMemberId
-          ? planStore.members[slot.assignedMemberId]?.name?.toLowerCase() || ""
-          : slot.customHelperName?.toLowerCase() || "";
-        return memberName.includes(query);
-      });
-    });
-  });
-});
-
-const calendarLayout = computed(() => buildCalendarLayout(filteredGamedays.value));
+const calendarLayout = computed(() => buildCalendarLayout(planStore.gamedaysList));
 
 function showTimeline(gamedayId?: string) {
   viewMode.value = "timeline";
@@ -106,125 +26,13 @@ function handleExportICal() {
     return;
   downloadICS(generateMatchICal(planStore.plan), `matches-${planStore.plan.season.replace(/[^\w-]+/g, "-")}.ics`);
 }
-
-// Stats computed
-const totalMatchesCount = computed(() => Object.keys(planStore.matches).length);
-const totalAssignedSlots = computed(() => {
-  let count = 0;
-  for (const match of Object.values(planStore.matches)) {
-    count += match.slots.filter(s => !!s.assignedMemberId || !!s.customHelperName).length;
-  }
-  return count;
-});
-const matchRoles = computed(() => planStore.roles.filter(role => role.scope === "match"));
-
-function openGamedayForm() {
-  if (creatingGameday.value)
-    return;
-  creatingGameday.value = true;
-  gamedayDate.value = "";
-  gamedayLocationId.value = planStore.locations[0]?.id ?? "";
-  gamedayOpeningTime.value = "";
-  gamedayClosingTime.value = "";
-  gamedayNotes.value = "";
-  gamedayError.value = "";
-}
-
-function cancelGamedayForm() {
-  creatingGameday.value = false;
-  gamedayDate.value = "";
-  gamedayLocationId.value = "";
-  gamedayOpeningTime.value = "";
-  gamedayClosingTime.value = "";
-  gamedayNotes.value = "";
-  gamedayError.value = "";
-}
-
-async function saveDraft(mutate: (draft: SeasonPlan) => void, errorRef: { value: string }): Promise<boolean> {
-  if (!planStore.plan)
-    return false;
-  const draft = structuredClone(toRaw(planStore.plan));
-  errorRef.value = "";
-  try {
-    mutate(draft);
-    if (await planStore.savePlan(draft))
-      return true;
-    errorRef.value = t(planStore.error?.startsWith("ui.") ? planStore.error : "ui.schedule.saveFailed");
-  }
-  catch (error) {
-    errorRef.value = t(error instanceof Error && error.message.startsWith("ui.") ? error.message : "ui.schedule.saveFailed");
-  }
-  return false;
-}
-
-async function saveGameday() {
-  const saved = await saveDraft(
-    draft => planStore.createGameday({
-      date: gamedayDate.value,
-      locationId: gamedayLocationId.value,
-      openingTime: gamedayOpeningTime.value,
-      closingTime: gamedayClosingTime.value,
-      notes: gamedayNotes.value,
-    }, draft),
-    gamedayError,
-  );
-  if (saved) {
-    searchQuery.value = "";
-    cancelGamedayForm();
-  }
-}
-
-function openMatchForm(gamedayId: string) {
-  creatingMatchFor.value = gamedayId;
-  matchTime.value = "";
-  matchHomeTeamId.value = planStore.teamsList[0]?.id ?? "";
-  matchAwayTeamName.value = "";
-  matchHelperTeamId.value = "";
-  matchRoleIds.value = matchRoles.value.map(role => role.id);
-  matchError.value = "";
-}
-
-function cancelMatchForm() {
-  creatingMatchFor.value = null;
-  matchTime.value = "";
-  matchHomeTeamId.value = "";
-  matchAwayTeamName.value = "";
-  matchHelperTeamId.value = "";
-  matchRoleIds.value = [];
-  matchError.value = "";
-}
-
-async function saveMatch() {
-  const gameday = creatingMatchFor.value ? planStore.gamedays[creatingMatchFor.value] : undefined;
-  if (!gameday)
-    return;
-  if (matchTime.value.slice(0, 10) !== gameday.date) {
-    matchError.value = t("ui.schedule.kickoffOutsideGameday");
-    return;
-  }
-  const saved = await saveDraft(
-    draft => planStore.createMatch({
-      gamedayId: gameday.id,
-      time: matchTime.value,
-      homeTeamId: matchHomeTeamId.value,
-      awayTeamName: matchAwayTeamName.value,
-      helperTeamId: matchHelperTeamId.value || undefined,
-      roleIds: matchRoleIds.value,
-    }, draft),
-    matchError,
-  );
-  if (saved) {
-    searchQuery.value = "";
-    cancelMatchForm();
-  }
-}
 </script>
 
 <template>
   <UContainer v-if="planStore.isLoading && (!planStore.plan || planStore.plan.id !== planId)" class="py-16 text-center">
     {{ $t("ui.schedule.loadingPlan") }}
   </UContainer>
-  <UContainer v-else-if="planStore.error && !planStore.plan" class="py-16 text-center space-y-4">
+  <UContainer v-else-if="planStore.error && !planStore.plan" class="space-y-4 py-16 text-center">
     <h1 class="text-2xl font-bold">
       {{ $t("ui.schedule.couldNotOpenThisPlan") }}
     </h1>
@@ -235,7 +43,7 @@ async function saveMatch() {
       {{ $t("ui.schedule.returnStart") }}
     </UButton>
   </UContainer>
-  <UContainer v-else-if="!planStore.plan" class="py-16 text-center space-y-4">
+  <UContainer v-else-if="!planStore.plan" class="space-y-4 py-16 text-center">
     <h1 class="text-2xl font-bold">
       {{ $t("ui.schedule.thisPlanIsUnavailable") }}
     </h1>
@@ -246,12 +54,11 @@ async function saveMatch() {
       {{ $t("ui.schedule.returnStart") }}
     </UButton>
   </UContainer>
-  <UContainer v-else class="py-8 md:py-12 max-w-5xl space-y-8">
-    <!-- Header with Club Info & Quick Actions -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-neutral-200 dark:border-neutral-800">
+  <UContainer v-else class="max-w-5xl space-y-8 py-8 md:py-12">
+    <div class="flex flex-col justify-between gap-6 border-b border-neutral-200 pb-6 dark:border-neutral-800 md:flex-row md:items-center">
       <div class="space-y-1">
         <div class="flex items-center gap-3">
-          <h1 class="text-3xl font-extrabold text-on-surface tracking-tight">
+          <h1 class="text-3xl font-extrabold tracking-tight text-on-surface">
             {{ planStore.plan.club.name }}
           </h1>
           <UBadge variant="subtle" color="primary" class="font-mono font-bold">
@@ -264,9 +71,6 @@ async function saveMatch() {
       </div>
 
       <div class="flex flex-wrap gap-3">
-        <UButton icon="i-lucide-calendar-plus" variant="outline" class="rounded-full" @click="openGamedayForm">
-          {{ $t("ui.schedule.createGameday") }}
-        </UButton>
         <UButton icon="i-lucide-calendar-arrow-down" variant="outline" class="rounded-full" @click="handleExportICal">
           {{ $t("ui.calendarFeeds.downloadMatches") }}
         </UButton>
@@ -279,146 +83,12 @@ async function saveMatch() {
         >
           {{ $t("ui.calendarFeeds.createSubscription") }}
         </UButton>
-        <UButton
-          :to="planLink('/assignments')"
-          icon="i-lucide-id-card-lanyard"
-          color="primary"
-          class="rounded-full"
-        >
-          {{ $t("ui.schedule.manageDuties") }}
-        </UButton>
-        <UButton
-          :to="planLink('/teams')"
-          icon="i-lucide-users"
-          variant="outline"
-          class="rounded-full"
-        >
-          {{ $t("ui.schedule.teamsRoster") }}
-        </UButton>
-        <UButton
-          :to="planLink('/setup')"
-          icon="i-lucide-settings"
-          variant="outline"
-          class="rounded-full"
-        >
-          {{ $t("ui.editPlan") }}
-        </UButton>
       </div>
       <CalendarFeedResult :feed-url="calendarFeed.feedUrl.value" :failed="calendarFeed.failed.value" class="mt-4" />
     </div>
 
-    <form v-if="creatingGameday" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveGameday">
-      <h2 class="text-xl font-bold">
-        {{ $t("ui.schedule.createGameday") }}
-      </h2>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <label class="space-y-1 text-sm font-medium">
-          <span>{{ $t("ui.schedule.date") }}</span>
-          <UInput v-model="gamedayDate" type="date" required />
-        </label>
-        <label class="space-y-1 text-sm font-medium">
-          <span>{{ $t("ui.schedule.location") }}</span>
-          <select v-model="gamedayLocationId" required class="w-full rounded-lg border bg-transparent p-2.5 text-sm">
-            <option value="" disabled>{{ $t("ui.schedule.selectLocation") }}</option>
-            <option v-for="location in planStore.locations" :key="location.id" :value="location.id">{{ location.name }}</option>
-          </select>
-        </label>
-        <label class="space-y-1 text-sm font-medium">
-          <span>{{ $t("ui.schedule.openingTime") }}</span>
-          <UInput v-model="gamedayOpeningTime" type="time" />
-        </label>
-        <label class="space-y-1 text-sm font-medium">
-          <span>{{ $t("ui.schedule.closingTime") }}</span>
-          <UInput v-model="gamedayClosingTime" type="time" />
-        </label>
-      </div>
-      <label class="block space-y-1 text-sm font-medium">
-        <span>{{ $t("ui.schedule.notes") }}</span>
-        <UTextarea v-model="gamedayNotes" class="w-full" />
-      </label>
-      <p v-if="!planStore.locations.length" class="text-sm text-on-surface-variant">
-        {{ $t("ui.schedule.addLocationFirst") }}
-        <NuxtLink :to="planLink('/setup')" class="underline">
-          {{ $t("ui.editPlan") }}
-        </NuxtLink>
-      </p>
-      <p v-if="gamedayError" role="alert" class="text-sm text-error">
-        {{ gamedayError }}
-      </p>
-      <div class="flex gap-2">
-        <UButton type="submit" :loading="planStore.isLoading">
-          {{ $t("ui.schedule.createGameday") }}
-        </UButton>
-        <UButton type="button" variant="outline" :disabled="planStore.isLoading" @click="cancelGamedayForm">
-          {{ $t("ui.common.cancel") }}
-        </UButton>
-      </div>
-    </form>
-
-    <section v-if="shareUrl" aria-labelledby="share-heading" class="space-y-3 rounded-xl border border-primary/30 p-5">
-      <h2 id="share-heading" class="text-xl font-bold">
-        {{ $t("ui.planSetup.shareThisPlan") }}
-      </h2>
-      <div class="flex flex-col gap-2 sm:flex-row">
-        <UInput :model-value="shareUrl" readonly :aria-label="$t('ui.shareLink')" class="grow" /><UButton @click="copyShareUrl">
-          {{ $t("ui.common.copyShareLink") }}
-        </UButton>
-      </div>
-      <p v-if="shareState === 'copied'" role="status" class="text-sm text-success">
-        {{ $t("ui.common.shareCopied") }}
-      </p>
-      <p v-else-if="shareState === 'failed'" role="alert" class="text-sm text-error-text">
-        {{ $t("ui.common.shareCopyFailed") }}
-      </p>
-    </section>
-
-    <!-- Quick Stats Bar -->
-    <div v-if="planStore.gamedaysList.length || totalMatchesCount" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
-      <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800">
-        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
-          {{ $t("ui.schedule.gamedays") }}
-        </div>
-        <div class="text-2xl font-black text-on-surface mt-1">
-          {{ planStore.gamedaysList.length }}
-        </div>
-      </div>
-
-      <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800">
-        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
-          {{ $t("ui.schedule.totalMatches") }}
-        </div>
-        <div class="text-2xl font-black text-on-surface mt-1">
-          {{ totalMatchesCount }}
-        </div>
-      </div>
-
-      <div class="p-4 rounded-xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800 col-span-2 sm:col-span-1">
-        <div class="text-xs font-semibold text-on-surface-muted uppercase tracking-wider">
-          {{ $t("ui.schedule.staffedDutySlots") }}
-        </div>
-        <div class="text-2xl font-black text-primary mt-1">
-          {{ totalAssignedSlots }}
-        </div>
-      </div>
-    </div>
-
-    <!-- Schedule search -->
-    <div class="p-4 rounded-2xl bg-surface-container-low border border-neutral-200 dark:border-neutral-800 space-y-4">
-      <div class="flex flex-col sm:flex-row gap-4">
-        <UInput
-          v-model="searchQuery"
-          icon="i-lucide-search"
-          :placeholder="$t('ui.filterDuties')"
-          size="lg"
-          class="grow"
-          clearable
-        />
-      </div>
-    </div>
-
-    <!-- Gamedays Chronological Timeline -->
-    <div v-if="filteredGamedays.length > 0" class="flex justify-end">
-      <div class="inline-flex rounded-xl border border-neutral-200 dark:border-neutral-800 p-1" role="group" :aria-label="$t('ui.scheduleView')">
+    <div v-if="planStore.gamedaysList.length" class="flex justify-end">
+      <div class="inline-flex rounded-xl border border-neutral-200 p-1 dark:border-neutral-800" role="group" :aria-label="$t('ui.scheduleView')">
         <UButton :variant="viewMode === 'timeline' ? 'soft' : 'ghost'" icon="i-lucide-list" size="sm" @click="viewMode = 'timeline'">
           {{ $t("ui.schedule.timeline") }}
         </UButton>
@@ -428,13 +98,12 @@ async function saveMatch() {
       </div>
     </div>
 
-    <div v-if="viewMode === 'timeline' && filteredGamedays.length > 0" class="space-y-6">
-      <div v-for="gameday in filteredGamedays" :key="gameday.id" class="space-y-3">
+    <div v-if="viewMode === 'timeline' && planStore.gamedaysList.length > 0" class="space-y-6">
+      <div v-for="gameday in planStore.gamedaysList" :key="gameday.id" class="space-y-3">
         <GamedayCard
           :id="`gameday-${gameday.id}`"
           tabindex="-1"
           :gameday="gameday"
-          :filter-member-id="matchedMember?.id"
           :location="planStore.locations.find(location => location.id === gameday.locationId)"
           :matches="planStore.matches"
           :roles="planStore.roles"
@@ -442,75 +111,7 @@ async function saveMatch() {
           :members="planStore.members"
           :plan-id="planId"
           :plan-key="planStore.key"
-          @create-match="openMatchForm(gameday.id)"
         />
-        <form v-if="creatingMatchFor === gameday.id" class="space-y-4 rounded-xl border p-5" @submit.prevent="saveMatch">
-          <h3 class="text-lg font-bold">
-            {{ $t("ui.schedule.createMatch") }}
-          </h3>
-          <div class="grid gap-4 sm:grid-cols-3">
-            <label class="space-y-1 text-sm font-medium">
-              <span>{{ $t("ui.schedule.kickoff") }}</span>
-              <UInput
-                v-model="matchTime"
-                type="datetime-local"
-                :min="`${gameday.date}T00:00`"
-                :max="`${gameday.date}T23:59`"
-                required
-              />
-            </label>
-            <label class="space-y-1 text-sm font-medium">
-              <span>{{ $t("ui.schedule.homeTeam") }}</span>
-              <select v-model="matchHomeTeamId" required class="w-full rounded-lg border bg-transparent p-2.5 text-sm">
-                <option value="" disabled>{{ $t("ui.schedule.selectHomeTeam") }}</option>
-                <option v-for="team in planStore.teamsList" :key="team.id" :value="team.id">{{ team.name }}</option>
-              </select>
-            </label>
-            <label class="space-y-1 text-sm font-medium">
-              <span>{{ $t("ui.schedule.awayTeam") }}</span>
-              <UInput v-model="matchAwayTeamName" required />
-            </label>
-            <label class="space-y-1 text-sm font-medium">
-              <span>{{ $t("ui.schedule.helperTeam") }}</span>
-              <select v-model="matchHelperTeamId" class="w-full rounded-lg border bg-transparent p-2.5 text-sm">
-                <option value="">{{ $t("ui.schedule.noHelperTeam") }}</option>
-                <option v-for="team in planStore.teamsList" :key="team.id" :value="team.id">{{ team.name }}</option>
-              </select>
-            </label>
-          </div>
-          <p v-if="!planStore.teamsList.length" class="text-sm text-on-surface-variant">
-            {{ $t("ui.schedule.addTeamFirst") }}
-            <NuxtLink :to="planLink('/setup')" class="underline">
-              {{ $t("ui.editPlan") }}
-            </NuxtLink>
-          </p>
-          <fieldset class="space-y-2">
-            <legend class="text-sm font-semibold">
-              {{ $t("ui.schedule.defaultMatchDuties") }}
-            </legend>
-            <p v-if="!matchRoles.length" class="text-sm text-on-surface-variant">
-              {{ $t("ui.schedule.noMatchDutyRoles") }}
-            </p>
-            <label v-for="role in matchRoles" :key="role.id" class="flex items-center gap-2 text-sm">
-              <input v-model="matchRoleIds" type="checkbox" :value="role.id" class="accent-primary">
-              <span>{{ role.name }}</span>
-              <span v-if="role.requiredSkillId" class="text-xs text-on-surface-variant">
-                {{ $t("ui.schedule.capabilityRequired", { capability: role.requiredSkillId }) }}
-              </span>
-            </label>
-          </fieldset>
-          <p v-if="matchError" role="alert" class="text-sm text-error">
-            {{ matchError }}
-          </p>
-          <div class="flex gap-2">
-            <UButton type="submit" :loading="planStore.isLoading">
-              {{ $t("ui.schedule.createMatch") }}
-            </UButton>
-            <UButton type="button" variant="outline" :disabled="planStore.isLoading" @click="cancelMatchForm">
-              {{ $t("ui.common.cancel") }}
-            </UButton>
-          </div>
-        </form>
       </div>
     </div>
 
@@ -526,9 +127,9 @@ async function saveMatch() {
           <span v-for="emptyDay in month.leadingEmptyDays" :key="`empty-${emptyDay}`" aria-hidden="true" />
           <div v-for="day in month.days" :id="`calendar-${day.date}`" :key="day.date" class="min-h-24 rounded-xl border border-primary/40 bg-primary/5 p-2 text-left text-on-surface hover:border-primary hover:bg-primary/10 sm:min-h-28">
             <span class="font-bold">{{ day.dayNumber }}</span>
-            <span v-for="gameday in day.gamedays" :key="gameday.id" class="mt-2 block truncate rounded-md bg-primary px-2 py-1 text-xs text-white">
-              <a :href="`#gameday-${gameday.id}`" class="block focus:outline-2 focus:outline-offset-2 focus:outline-primary" @click.prevent="showTimeline(gameday.id)">
-                {{ gameday.matchIds.length }} {{ gameday.matchIds.length === 1 ? 'match' : 'matches' }}
+            <span v-for="gameday in day.gamedays" :key="gameday.id" class="mt-2 block truncate rounded-md bg-primary px-2 py-1 text-xs">
+              <a :href="`#gameday-${gameday.id}`" class="block text-white focus:outline-2 focus:outline-offset-2 focus:outline-primary dark:text-neutral-950" @click.prevent="showTimeline(gameday.id)">
+                {{ gameday.matchIds.length }}
               </a>
             </span>
           </div>
@@ -542,24 +143,14 @@ async function saveMatch() {
       </div>
     </div>
 
-    <!-- Empty State -->
-    <div v-else-if="!creatingGameday" class="text-center py-16 p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700">
-      <UIcon name="i-lucide-search-x" class="w-12 h-12 mx-auto text-on-surface-muted mb-3" />
+    <div v-else class="rounded-2xl border border-dashed border-neutral-300 p-8 py-16 text-center dark:border-neutral-700">
+      <UIcon name="i-lucide-search-x" class="mx-auto mb-3 h-12 w-12 text-on-surface-muted" />
       <h3 class="text-lg font-bold text-on-surface">
         {{ $t("ui.schedule.noGamedaysFound") }}
       </h3>
-      <p v-if="!planStore.gamedaysList.length && !searchQuery.trim()" class="text-sm text-on-surface-muted mt-1 max-w-sm mx-auto">
+      <p class="mx-auto mt-1 max-w-sm text-sm text-on-surface-muted">
         {{ $t("ui.schedule.emptySchedule") }}
       </p>
-      <p v-else class="text-sm text-on-surface-muted mt-1 max-w-sm mx-auto">
-        {{ $t("ui.schedule.noMatchesOrDutyAssignmentsMatchYourCurrentSearchQuery") }}
-      </p>
-      <UButton v-if="!planStore.gamedaysList.length && !searchQuery.trim()" class="mt-4" @click="openGamedayForm">
-        {{ $t("ui.schedule.createGameday") }}
-      </UButton>
-      <UButton v-else class="mt-4" variant="ghost" color="primary" @click="searchQuery = ''">
-        {{ $t("ui.common.clearFilters") }}
-      </UButton>
     </div>
   </UContainer>
 </template>

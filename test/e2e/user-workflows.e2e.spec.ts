@@ -52,7 +52,7 @@ describe("feature: User Workflows (BDD Specs)", async () => {
       expect(new URL(workflowPage.url()).pathname).toBe(`/plans/${seededPlanId}`);
     });
     await Then(`the plan is fetched from /api/${seededPlanId} and decrypted client-side`, async () => {
-      await workflowPage.getByRole("button", { name: "Copy share link" }).waitFor();
+      await workflowPage.getByRole("navigation", { name: "Plan navigation" }).waitFor();
     });
     await Then("the plan ID and key are persisted to localStorage for resume", async () => {
       const storedResume = await workflowPage.evaluate(() => JSON.parse(localStorage.getItem("gameday-plan-resume") || "null"));
@@ -62,7 +62,7 @@ describe("feature: User Workflows (BDD Specs)", async () => {
       });
     });
     await Then("the schedule displays the active plan", async () => {
-      expect(await workflowPage.getByRole("button", { name: "Copy share link" }).count()).toBe(1);
+      expect(await workflowPage.getByRole("link", { name: "Club fixtures" }).count()).toBe(1);
       await workflowPage.close();
     });
   });
