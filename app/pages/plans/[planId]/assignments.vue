@@ -3,11 +3,13 @@ import type { ScheduleConflict } from "~/utils/conflict-detector";
 import type { DutyRef, DutyScope } from "~/utils/helper-assignment";
 import type { Gameday, Location, Match, SeasonPlan, Slot } from "~/utils/plan-types";
 import { toRaw } from "vue";
+import { useInitialMatchScroll } from "~/composables/use-initial-match-scroll";
 import { usePlanStore } from "~/stores/plan";
 import { checkMemberConflict, getMatchConflicts } from "~/utils/conflict-detector";
 import { proposeHelperTeamsForMatch } from "~/utils/helper-team-proposals";
 import { isDutyOccupied } from "~/utils/plan-entities";
 import { createPlanLink } from "~/utils/plan-links";
+import { scheduleDateKey, selectCurrentMatchDate } from "~/utils/schedule-scroll";
 
 const route = useRoute();
 const planStore = usePlanStore();
@@ -146,10 +148,7 @@ function getMemberName(slot: Slot) {
 }
 
 function kickoffDateKey(match: Match) {
-  const time = new Date(match.time);
-  if (Number.isNaN(time.getTime()))
-    return "";
-  return `${time.getUTCFullYear()}-${String(time.getUTCMonth() + 1).padStart(2, "0")}-${String(time.getUTCDate()).padStart(2, "0")}`;
+  return scheduleDateKey(match.time);
 }
 
 function hasOpenSlot(slots: Slot[]) {
@@ -251,6 +250,27 @@ const filteredEntries = computed<AssignmentListEntry[]>(() => {
       return new Date(a.match.time).getTime() - new Date(b.match.time).getTime();
     return 0;
   });
+});
+
+const entriesList = ref<HTMLElement | null>(null);
+const scrollTargetDate = computed(() =>
+  selectCurrentMatchDate(matchesWithGameday.value.map(entry => entry.gamedayDate)),
+);
+
+function findScrollTargetElement(date: string) {
+  const entry = filteredEntries.value.find(candidate => candidate.date === date);
+  if (!entry || !entriesList.value)
+    return null;
+  const attribute = entry.kind === "gameday" ? "data-gameday-id" : "data-match-id";
+  const id = entry.kind === "gameday" ? entry.gameday.id : entry.match.id;
+  return [...entriesList.value.querySelectorAll(`[${attribute}]`)]
+    .find(element => element.getAttribute(attribute) === id) ?? null;
+}
+
+useInitialMatchScroll({
+  ready: () => planStore.plan?.id === String(route.params.planId) && !planStore.isLoading,
+  targetDate: () => scrollTargetDate.value,
+  findElement: findScrollTargetElement,
 });
 
 // Dev-only, read-only prototype of bulk target selection (any ?bulkTargetPrototype= value shows it).
@@ -867,7 +887,7 @@ async function handleSavePlan() {
     </details>
 
     <!-- Combined assignments list: day-level gameday duties precede that day's matches -->
-    <div v-if="filteredEntries.length > 0" class="space-y-6">
+    <div v-if="filteredEntries.length > 0" ref="entriesList" class="space-y-6">
       <template v-for="entry in filteredEntries" :key="entry.kind === 'gameday' ? `gameday-${entry.gameday.id}` : `match-${entry.match.id}`">
         <!-- Gameday Duties: assignment and clearing use the same dialog as match duties -->
         <div

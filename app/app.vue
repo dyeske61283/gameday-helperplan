@@ -8,6 +8,9 @@ const dir = computed(() => locales[locale.value]?.dir || "ltr");
 
 const planStore = usePlanStore();
 
+if (import.meta.client)
+  trackRouterHistory(useRouter());
+
 onMounted(() => {
   planStore.initFromUrl();
 });
