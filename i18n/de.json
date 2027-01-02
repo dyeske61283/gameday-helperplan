@@ -539,8 +539,8 @@
       "selectAMemberFromAMatchToSeePersonalDuties": "Wählen Sie in einem Spiel ein Mitglied aus, um persönliche Aufgaben zu sehen.",
       "youHaveNoPersonalDuties": "Sie haben keine persönlichen Aufgaben.",
       "personCockpit": "Cockpit von {name}",
-      "viewingOtherPerson": "Cockpit von {name} wird angezeigt.",
-      "selectedPersonCue": "Ausgewählte Person: {name}"
+      "selectedPersonCue": "Ausgewählte Person: {name}",
+      "claimedHelperDuties": "Übernommene Helferaufgaben."
     },
     "calendarFeeds": {
       "downloadMatches": "Spiele herunterladen (.ics)",

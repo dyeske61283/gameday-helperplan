@@ -5,7 +5,6 @@ import { generateMemberICal } from "~/utils/ical-export";
 import { createPlanLink } from "~/utils/plan-links";
 
 const route = useRoute();
-const router = useRouter();
 const planStore = usePlanStore();
 const { t } = useI18n();
 const planError = computed(() => planStore.error?.startsWith("ui.") ? t(planStore.error) : planStore.error);
@@ -21,17 +20,10 @@ const viewedMemberId = computed(() => {
 const viewedMember = computed(() => viewedMemberId.value ? planStore.members[viewedMemberId.value] : undefined);
 const selectedMember = computed(() => planStore.selectedMemberId ? planStore.members[planStore.selectedMemberId] : undefined);
 const isViewingOther = computed(() => Boolean(viewedMemberId.value && viewedMemberId.value !== planStore.selectedMemberId));
-const memberProfileSelection = computed({
-  get: () => planStore.selectedMemberId ?? "",
-  set: (memberId: string) => {
-    planStore.selectedMemberId = memberId || null;
-    if ("member" in route.query) {
-      const query = { ...route.query };
-      delete query.member;
-      void router.replace({ path: route.path, query, hash: route.hash });
-    }
-  },
-});
+const isChooserOpen = ref(false);
+function confirmSelectedPerson(memberId: string | null) {
+  planStore.selectedMemberId = memberId;
+}
 watch(viewedMemberId, () => calendarFeed.clear());
 function planLink(path = "") {
   const planId = String(route.params.planId);
@@ -73,24 +65,26 @@ const duties = computed(() => {
         {{ viewedMember ? $t("ui.cockpit.personCockpit", { name: viewedMember.name }) : $t("ui.cockpit.myDuties") }}
       </h1>
       <p class="text-on-surface-variant">
-        {{ $t("ui.cockpit.yourClaimedHelperDuties") }}
+        {{ isViewingOther ? $t("ui.cockpit.claimedHelperDuties") : $t("ui.cockpit.yourClaimedHelperDuties") }}
       </p>
       <p v-if="isViewingOther" class="mt-2 text-sm text-on-surface-muted">
-        {{ $t("ui.cockpit.viewingOtherPerson", { name: viewedMember?.name ?? "" }) }}
         {{ $t("ui.cockpit.selectedPersonCue", { name: selectedMember?.name ?? $t("ui.switcher.noPersonSelected") }) }}
       </p>
     </header>
-    <label class="block space-y-2">
-      <span class="font-semibold">{{ $t("ui.memberProfile") }}</span>
-      <select v-model="memberProfileSelection" class="w-full rounded-lg border p-2" :aria-label="$t('ui.memberProfile')">
-        <option value="">
-          {{ $t("ui.match.selectAMember") }}
-        </option>
-        <option v-for="member in planStore.membersList" :key="member.id" :value="member.id">
-          {{ member.name }}
-        </option>
-      </select>
-    </label>
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+      <div class="min-w-0 space-y-0.5">
+        <p class="text-sm font-semibold">
+          {{ $t("ui.memberProfile") }}
+        </p>
+        <p class="truncate text-sm text-on-surface-muted">
+          {{ selectedMember?.name ?? $t("ui.switcher.noPersonSelected") }}
+        </p>
+      </div>
+      <UButton icon="i-lucide-user-round-cog" variant="outline" size="sm" class="rounded-full" @click="isChooserOpen = true">
+        {{ $t("ui.switcher.changePerson") }}
+      </UButton>
+    </section>
+    <PersonChooser v-model:open="isChooserOpen" @confirm="confirmSelectedPerson" />
     <section v-if="viewedMemberId && planStore.key" class="space-y-3">
       <div class="flex flex-wrap gap-2">
         <UButton icon="i-lucide-calendar-arrow-down" variant="outline" @click="downloadDuties">

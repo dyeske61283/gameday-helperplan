@@ -254,8 +254,11 @@ describe("persistent plan navigation", () => {
 
     expect(page.get("h1").text()).toBe("Ben Bauer's cockpit");
     expect(page.text()).toContain("Timekeeper");
-    expect(page.text()).toContain("Viewing Ben Bauer");
-    expect(page.text()).toContain("Anna Schmidt");
+    expect(page.text()).toContain("Claimed helper duties.");
+    expect(page.text()).not.toContain("Your claimed helper duties.");
+    expect(page.text()).not.toContain("Viewing Ben Bauer");
+    expect(page.text()).toContain("Selected person: Anna Schmidt");
+    expect(page.text().split("Selected person: Anna Schmidt")).toHaveLength(2);
     expect(store.selectedMemberId).toBe(anna.id);
   });
 
@@ -275,19 +278,52 @@ describe("persistent plan navigation", () => {
     expect(store.selectedMemberId).toBeNull();
   });
 
-  it("keeps the cockpit member profile select updating the selected person", async () => {
-    const { store, anna } = seedPlan();
+  it("selects the active person in the cockpit with search, team filters, and confirmation", async () => {
+    const { store, anna, home } = seedPlan();
     store.selectedMemberId = null;
     const page = await mountSuspended(CockpitPage, {
       route: "/plans/test-plan/cockpit",
       global: { plugins: [pinia] },
     });
 
-    await page.get("select[aria-label='Member profile']").setValue(anna.id);
+    expect(page.find("select[aria-label='Member profile']").exists()).toBe(false);
+    await page.findAll("button").find(button => button.text() === "Change selected person")!.trigger("click");
+    await flushPromises();
+    const dialog = new DOMWrapper(dialogElement("Change selected person")!);
+    await dialog.get("select[aria-label='Filter by team']").setValue(home.id);
+    expect(dialog.text()).toContain("Anna Schmidt");
+    expect(dialog.text()).not.toContain("Ben Bauer");
+    await dialog.get("input[aria-label='Search people']").setValue("Anna");
+    await dialog.findAll("button").find(button => button.text().includes("Anna Schmidt"))!.trigger("click");
+    expect(store.selectedMemberId).toBeNull();
+    await dialog.findAll("button").find(button => button.text() === "Confirm selection")!.trigger("click");
     await flushPromises();
 
     expect(store.selectedMemberId).toBe(anna.id);
     expect(page.get("h1").text()).toBe("Anna Schmidt's cockpit");
+  });
+
+  it("keeps ?member= view-only when the cockpit confirms another active person", async () => {
+    const { store, match, anna, ben } = seedPlan();
+    const slot = match.slots[0]!;
+    Object.assign(slot, { assignmentStatus: "ASSIGNED", assignedMemberId: ben.id });
+    store.selectedMemberId = null;
+    const page = await mountSuspended(CockpitPage, {
+      route: `/plans/test-plan/cockpit?member=${ben.id}`,
+      global: { plugins: [pinia] },
+    });
+
+    await page.findAll("button").find(button => button.text() === "Change selected person")!.trigger("click");
+    await flushPromises();
+    const dialog = new DOMWrapper(dialogElement("Change selected person")!);
+    await dialog.findAll("button").find(button => button.text().includes("Anna Schmidt"))!.trigger("click");
+    await dialog.findAll("button").find(button => button.text() === "Confirm selection")!.trigger("click");
+    await flushPromises();
+
+    expect(store.selectedMemberId).toBe(anna.id);
+    expect(routerOf(page).currentRoute.value.query.member).toBe(ben.id);
+    expect(page.get("h1").text()).toBe("Ben Bauer's cockpit");
+    expect(page.text()).toContain("Selected person: Anna Schmidt");
   });
 
   it("exposes both cockpit and organizer assignment locations on an assigned fixture duty", async () => {

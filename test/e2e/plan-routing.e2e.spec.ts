@@ -291,10 +291,11 @@ describe("plan-scoped routing", async () => {
     expect(cockpitUrl.hash).toBe(seededPlanHash);
     await cockpitLink.click();
     await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
+    await page.getByRole("button", { name: "Change selected person" }).waitFor();
     await page.locator(`a[href*="/matches/${matchId}"]`).waitFor();
-    expect(await page.getByLabel("Member profile", { exact: true }).inputValue()).toBe("member-aaron-zipp");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
+    await page.getByRole("button", { name: "Change selected person" }).waitFor();
     await page.locator(`a[href*="/matches/${matchId}"]`).waitFor();
     await browser.close();
   }, 90000);
@@ -494,17 +495,24 @@ describe("plan-scoped routing", async () => {
     await page.close();
   }, 90000);
 
-  it("lets the cockpit own member selection", async () => {
+  it("lets the cockpit select the active person with explicit confirmation", async () => {
     const page = await createPage();
     await page.context().addCookies([{ name: "i18n_redirected", value: "en", url: testUrl("/") }]);
     await page.goto(testUrl(`/plans/${seededPlanId}/cockpit${seededPlanHash}`), { waitUntil: "domcontentloaded" });
 
     await page.getByRole("heading", { name: /My duties/i }).waitFor();
-    const memberProfile = page.getByLabel("Member profile");
-    expect(await memberProfile.count()).toBeGreaterThan(0);
-    await memberProfile.selectOption({ index: 1 });
-    const selectedMember = await memberProfile.inputValue();
-    expect(await page.evaluate(planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId], seededPlanId)).toBe(selectedMember);
+    const change = page.getByRole("button", { name: "Change selected person" });
+    await change.waitFor();
+    await change.click();
+    const dialog = page.getByRole("dialog", { name: "Change selected person" });
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: /Aaron Zipp/ }).click();
+    await dialog.getByRole("button", { name: "Confirm selection" }).click();
+    await expect.poll(() => page.evaluate(
+      planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId],
+      seededPlanId,
+    )).toBe("member-aaron-zipp");
+    await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
     await page.close();
   }, 90000);
 
@@ -546,7 +554,8 @@ describe("plan-scoped routing", async () => {
     await page.getByRole("link", { name: /Aaron Zipp/ }).click();
     await page.waitForURL(/\/cockpit\?member=member-aaron-zipp/);
     await page.getByRole("heading", { name: "Aaron Zipp's cockpit" }).waitFor();
-    await page.getByText("Viewing Aaron Zipp's cockpit.").waitFor();
+    await page.getByText("Selected person: No person selected").waitFor();
+    await page.getByText("Claimed helper duties.").waitFor();
     await expect.poll(() => avatar.textContent()).toBe("?");
     expect(await page.evaluate(
       planId => JSON.parse(localStorage.getItem("gameday-selected-member") || "{}")?.[planId] ?? null,

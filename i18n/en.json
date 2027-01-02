@@ -539,8 +539,8 @@
       "selectAMemberFromAMatchToSeePersonalDuties": "Select a member from a match to see personal duties.",
       "youHaveNoPersonalDuties": "You have no personal duties.",
       "personCockpit": "{name}'s cockpit",
-      "viewingOtherPerson": "Viewing {name}'s cockpit.",
-      "selectedPersonCue": "Selected person: {name}"
+      "selectedPersonCue": "Selected person: {name}",
+      "claimedHelperDuties": "Claimed helper duties."
     },
     "calendarFeeds": {
       "downloadMatches": "Download matches (.ics)",

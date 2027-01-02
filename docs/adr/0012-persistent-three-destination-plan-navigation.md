@@ -67,8 +67,9 @@ existing deep links that remain applicable.
 
 Implemented in #115. The plan shell exposes persistent club-fixtures, helper
 cockpit, and organizer control panel destinations with a top-right avatar menu
-for language/theme preferences and explicit selected-person changes. The
-selected person and the cockpit being viewed are separate: search and duty
+for language/theme preferences and explicit selected-person changes through a
+shared searchable/team-filtered chooser also used from the cockpit. The selected
+person and the cockpit being viewed are separate: search and duty
 links open a person cockpit without silently changing the per-plan selection.
 The organizer panel lives at `/plans/:planId/organizer`, fixture creation lives
 on `/plans/:planId/assignments`, and assignments, teams, and setup link back to
