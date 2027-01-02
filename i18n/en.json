@@ -434,7 +434,11 @@
       "allClubMembers": "All Club Members",
       "ref": "Ref",
       "esb": "ESB",
-      "noMembersFoundInThisRoster": "No members found in this roster."
+      "noMembersFoundInThisRoster": "No members found in this roster.",
+      "expandAll": "Expand all",
+      "collapseAll": "Collapse all",
+      "expandGamedayLabel": "Expand gameday {date} at {location}",
+      "collapseGamedayLabel": "Collapse gameday {date} at {location}"
     },
     "duties": {
       "addDuty": "Add duty",

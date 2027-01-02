@@ -434,7 +434,11 @@
       "allClubMembers": "Alle Vereinsmitglieder",
       "ref": "Schiri",
       "esb": "ESB",
-      "noMembersFoundInThisRoster": "Keine Mitglieder in diesem Kader gefunden."
+      "noMembersFoundInThisRoster": "Keine Mitglieder in diesem Kader gefunden.",
+      "expandAll": "Alle ausklappen",
+      "collapseAll": "Alle einklappen",
+      "expandGamedayLabel": "Spieltag {date} in {location} ausklappen",
+      "collapseGamedayLabel": "Spieltag {date} in {location} einklappen"
     },
     "duties": {
       "addDuty": "Aufgabe hinzufügen",
